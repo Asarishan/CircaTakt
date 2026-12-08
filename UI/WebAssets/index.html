@@ -457,11 +457,11 @@
   :root[data-theme="light"] .split-right:hover { background: rgba(0, 0, 0, 0.026); }
 
   .today-split.apps-expanded .split-left {
-    width: 30%;
+    width: 40%;
     cursor: pointer;
   }
   .today-split.apps-expanded .split-right {
-    width: 70%;
+    width: 60%;
     cursor: default;
     background: rgba(255, 255, 255, 0.022);
   }
@@ -492,9 +492,9 @@
     transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
-  /* When right pane expands to 70%, keep oblique tilt + dramatic macro-zoom filling full height & tucking cleanly behind right pane */
+  /* When right pane expands to 60%, keep oblique tilt + macro-zoom nearly tangent to the right divider */
   .today-split.apps-expanded .dial-motion-carrier {
-    transform: translate3d(-20%, 0%, 0px) scale(1.62);
+    transform: translate3d(-24%, 0%, 0px) scale(1.58);
   }
 
   .dial-tilt-plane {
@@ -1111,8 +1111,8 @@
           <h1 class="page-title">使用时间</h1>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <div class="seg" id="range-seg">
-              <button data-range="today">今天</button>
-              <button data-range="7d" class="active">近 7 天</button>
+              <button data-range="today" class="active">今天</button>
+              <button data-range="7d">近 7 天</button>
               <button data-range="month">近一个月</button>
             </div>
             <select id="week-select" aria-label="历史周"><option value="">历史周</option></select>
@@ -1397,7 +1397,7 @@
   const PALETTE = ['#0A84FF','#F25C54','#30D158','#FF9F0A','#BF5AF2','#64D2FF','#FF375F','#FFD60A','#5E5CE6','#8E8E93'];
   const state = {
     tab: 'overview',
-    range: '7d',
+    range: 'today',
     chartMode: 'hourly', // daily | hourly
     todaySplit: 'clock', // clock (70/30) | apps (30/70)
     currentNowDeg: 0,
