@@ -48,7 +48,7 @@ public sealed class MainWindow : Form
 
     public event Action? RequestExit;
 
-    public MainWindow(ConfigStore store, LocalServer server, Icon appIcon)
+    public MainWindow(ConfigStore store, LocalServer server, Icon appIcon, Rectangle? initialBounds = null)
     {
         _store = store;
         _server = server;
@@ -56,13 +56,21 @@ public sealed class MainWindow : Form
         Text = "TimeGrid";
         Icon = (Icon)appIcon.Clone();
         FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(1160, 760);
+        if (initialBounds.HasValue && initialBounds.Value.Width >= 820 && initialBounds.Value.Height >= 560)
+        {
+            StartPosition = FormStartPosition.Manual;
+            Bounds = initialBounds.Value;
+        }
+        else
+        {
+            StartPosition = FormStartPosition.CenterScreen;
+            Size = new Size(1160, 760);
+        }
         MinimumSize = new Size(820, 560);
         DoubleBuffered = true;
 
         bool isDark = _store.Snapshot().Theme != "light";
-        BackColor = isDark ? Color.FromArgb(22, 22, 24) : Color.FromArgb(245, 245, 247);
+        BackColor = isDark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251);
 
         // 留 1px 边距供无边框窗体边缘缩放和圆角裁切更干净
         Padding = new Padding(1);
@@ -180,13 +188,13 @@ public sealed class MainWindow : Form
                         break;
                     case "close":
                         if (_store.Snapshot().CloseToTray)
-                            Hide();
+                            CloseToTrayAndRelease();
                         else
                             RequestExit?.Invoke();
                         break;
                     case "theme":
                         bool dark = val != "light";
-                        BackColor = dark ? Color.FromArgb(22, 22, 24) : Color.FromArgb(245, 245, 247);
+                        BackColor = dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251);
                         _webView.DefaultBackgroundColor = BackColor;
                         ApplyDwmChrome(dark);
                         break;
@@ -241,6 +249,12 @@ public sealed class MainWindow : Form
         BringToFront();
     }
 
+    public void CloseToTrayAndRelease()
+    {
+        _allowRealClose = true;
+        Close();
+    }
+
     public void ForceClose()
     {
         _allowRealClose = true;
@@ -253,8 +267,9 @@ public sealed class MainWindow : Form
         {
             if (_store.Snapshot().CloseToTray)
             {
-                e.Cancel = true;
-                Hide();
+                // 默认收进托盘时直接销毁窗口与 WebView2 渲染进程，让后台常驻内存回落至 ~15-20MB
+                _allowRealClose = true;
+                base.OnFormClosing(e);
                 return;
             }
             e.Cancel = true;
@@ -262,6 +277,18 @@ public sealed class MainWindow : Form
             return;
         }
         base.OnFormClosing(e);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        try
+        {
+            if (_webView.CoreWebView2 != null)
+                _webView.CoreWebView2.WebMessageReceived -= OnWebMessageReceived;
+            _webView.Dispose();
+        }
+        catch { }
+        base.OnFormClosed(e);
     }
 
     protected override void WndProc(ref Message m)

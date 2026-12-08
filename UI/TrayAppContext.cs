@@ -127,24 +127,31 @@ public sealed class TrayAppContext : ApplicationContext
 
     private readonly ConfigStore _store;
     private readonly ActivityTracker _tracker;
+    private readonly LocalServer _server;
+    private readonly Control _uiDispatcher;
     private readonly NotifyIcon _trayIcon;
     private readonly ContextMenuStrip _menu;
     private readonly FluentMenuRenderer _menuRenderer;
     private readonly ToolStripMenuItem _pauseItem;
     private readonly Icon _activeIcon;
     private readonly Icon _pausedIcon;
-    private readonly MainWindow _mainWindow;
+    private MainWindow? _mainWindow;
+    private Rectangle? _lastWindowBounds;
+    private bool _exiting;
 
     public TrayAppContext(ConfigStore store, ActivityTracker tracker, LocalServer server, bool startMinimized)
     {
         _store = store;
         _tracker = tracker;
+        _server = server;
         _activeIcon = CreateSoftGridIcon(paused: false);
         _pausedIcon = CreateSoftGridIcon(paused: true);
 
-        _mainWindow = new MainWindow(store, server, _activeIcon);
-        _mainWindow.RequestExit += ExitApp;
-        server.FolderPickerHandler = initialDir => _mainWindow.PickFolderDialog(initialDir);
+        // 轻量隐藏 UI 派发锚点：即使主窗口与 WebView2 完全释放，托盘线程调度依旧安全可用
+        _uiDispatcher = new Control();
+        _uiDispatcher.CreateControl();
+
+        server.FolderPickerHandler = PickFolderSafe;
 
         _menuRenderer = new FluentMenuRenderer { IsDark = _store.Snapshot().Theme != "light" };
         _menu = new ContextMenuStrip
@@ -155,7 +162,7 @@ public sealed class TrayAppContext : ApplicationContext
             Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular)
         };
 
-        var openItem = CreateMenuItem("打开 TimeGrid", "open", (_, _) => _mainWindow.ShowAndFocus());
+        var openItem = CreateMenuItem("打开 TimeGrid", "open", (_, _) => ShowMainWindow());
         _pauseItem = CreateMenuItem("暂停记录", "pause", (_, _) => _tracker.TogglePaused());
         var exitItem = CreateMenuItem("退出 TimeGrid", "exit", (_, _) => ExitApp());
 
@@ -178,7 +185,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon.MouseClick += (_, e) =>
         {
             if (e.Button == MouseButtons.Left)
-                _mainWindow.ShowAndFocus();
+                ShowMainWindow();
         };
 
         _tracker.StateChanged += OnTrackerStateChanged;
@@ -186,8 +193,56 @@ public sealed class TrayAppContext : ApplicationContext
 
         if (!startMinimized)
         {
-            _mainWindow.ShowAndFocus();
+            ShowMainWindow();
         }
+    }
+
+    private void ShowMainWindow()
+    {
+        if (_exiting) return;
+        if (_mainWindow == null || _mainWindow.IsDisposed)
+        {
+            var win = new MainWindow(_store, _server, _activeIcon, _lastWindowBounds);
+            win.RequestExit += ExitApp;
+            win.FormClosing += (_, _) =>
+            {
+                if (win.WindowState == FormWindowState.Normal)
+                    _lastWindowBounds = win.Bounds;
+            };
+            win.FormClosed += (_, _) =>
+            {
+                if (ReferenceEquals(_mainWindow, win))
+                    _mainWindow = null;
+                win.Dispose();
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            };
+            _mainWindow = win;
+        }
+        _mainWindow.ShowAndFocus();
+    }
+
+    private string? PickFolderSafe(string initialDir)
+    {
+        if (_exiting || _uiDispatcher.IsDisposed || !_uiDispatcher.IsHandleCreated) return null;
+        string? selected = null;
+        _uiDispatcher.Invoke(() =>
+        {
+            if (_mainWindow != null && !_mainWindow.IsDisposed)
+            {
+                selected = _mainWindow.PickFolderDialog(initialDir);
+                return;
+            }
+            using var dlg = new FolderBrowserDialog
+            {
+                Description = "选择存储位置（将自动在所选文件夹内创建 TimeGridData 专属子目录）",
+                UseDescriptionForTitle = true,
+                ShowNewFolderButton = true,
+                InitialDirectory = Directory.Exists(initialDir) ? initialDir : _store.DefaultDataDir
+            };
+            if (dlg.ShowDialog() == DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
+                selected = dlg.SelectedPath;
+        });
+        return selected;
     }
 
     private static ToolStripMenuItem CreateMenuItem(string text, string tag, EventHandler onClick)
@@ -228,8 +283,8 @@ public sealed class TrayAppContext : ApplicationContext
     {
         try
         {
-            if (_mainWindow.IsDisposed || !_mainWindow.IsHandleCreated) return;
-            _mainWindow.BeginInvoke(ApplyMenuTheme);
+            if (_exiting || _uiDispatcher.IsDisposed || !_uiDispatcher.IsHandleCreated) return;
+            _uiDispatcher.BeginInvoke(ApplyMenuTheme);
         }
         catch { }
     }
@@ -238,12 +293,12 @@ public sealed class TrayAppContext : ApplicationContext
     {
         try
         {
-            if (_mainWindow.IsDisposed || !_mainWindow.IsHandleCreated) return;
-            _mainWindow.BeginInvoke(() =>
+            if (_exiting || _uiDispatcher.IsDisposed || !_uiDispatcher.IsHandleCreated) return;
+            _uiDispatcher.BeginInvoke(() =>
             {
                 try
                 {
-                    if (_mainWindow.IsDisposed) return;
+                    if (_exiting) return;
                     bool paused = _tracker.IsPaused;
                     _trayIcon.Icon = paused ? _pausedIcon : _activeIcon;
                     var live = paused ? "已暂停" : (string.IsNullOrEmpty(_tracker.LiveProcess) ? "记录中" : _tracker.LiveProcess);
@@ -319,14 +374,22 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void ExitApp()
     {
+        if (_exiting) return;
+        _exiting = true;
         _tracker.StateChanged -= OnTrackerStateChanged;
         _store.ConfigChanged -= OnConfigChanged;
-        _mainWindow.ForceClose();
+        try
+        {
+            if (_mainWindow != null && !_mainWindow.IsDisposed)
+                _mainWindow.ForceClose();
+        }
+        catch { }
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _menu.Dispose();
         _activeIcon.Dispose();
         _pausedIcon.Dispose();
+        _uiDispatcher.Dispose();
         ExitThread();
     }
 }
