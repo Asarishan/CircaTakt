@@ -284,21 +284,26 @@ public sealed class LocalServer : IDisposable
 
             if (method == "POST" && path == "/api/tags")
             {
-                var body = await ReadJsonBodyAsync<TagDef>(req);
-                if (body != null && !string.IsNullOrWhiteSpace(body.Name))
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                if (body.ValueKind == JsonValueKind.Object)
                 {
+                    var id = body.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString()?.Trim() : null;
+                    var name = body.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()?.Trim() : null;
+                    var color = body.TryGetProperty("color", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()?.Trim() : null;
+                    var role = body.TryGetProperty("role", out var rEl) && rEl.ValueKind == JsonValueKind.String ? rEl.GetString()?.Trim() : null;
+
                     _store.Update(cfg =>
                     {
-                        var existing = !string.IsNullOrWhiteSpace(body.Id)
-                            ? cfg.Tags.FirstOrDefault(t => t.Id == body.Id)
+                        var existing = !string.IsNullOrWhiteSpace(id)
+                            ? cfg.Tags.FirstOrDefault(t => t.Id == id)
                             : null;
                         if (existing != null)
                         {
-                            existing.Name = body.Name.Trim();
-                            if (!string.IsNullOrWhiteSpace(body.Color)) existing.Color = body.Color.Trim();
-                            if (!string.IsNullOrWhiteSpace(body.Role)) existing.Role = body.Role.Trim();
+                            if (!string.IsNullOrWhiteSpace(name)) existing.Name = name;
+                            if (!string.IsNullOrWhiteSpace(color)) existing.Color = color;
+                            if (!string.IsNullOrWhiteSpace(role)) existing.Role = role;
                         }
-                        else
+                        else if (!string.IsNullOrWhiteSpace(name))
                         {
                             var newId = "tag_" + Guid.NewGuid().ToString("N")[..6];
                             // 插在 untagged 之前
@@ -306,9 +311,9 @@ public sealed class LocalServer : IDisposable
                             var def = new TagDef
                             {
                                 Id = newId,
-                                Name = body.Name.Trim(),
-                                Color = string.IsNullOrWhiteSpace(body.Color) ? "#5B4B8A" : body.Color.Trim(),
-                                Role = string.IsNullOrWhiteSpace(body.Role) ? "other" : body.Role.Trim(),
+                                Name = name,
+                                Color = string.IsNullOrWhiteSpace(color) ? "#BF5AF2" : color,
+                                Role = string.IsNullOrWhiteSpace(role) ? "other" : role,
                                 Builtin = false
                             };
                             if (idx >= 0) cfg.Tags.Insert(idx, def);

@@ -211,6 +211,8 @@ public sealed class ReportEngine
         var events = ReadEventsFromFile(fp);
         var tagSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var hourlySec = new Dictionary<int, Dictionary<string, int>>();
+        // 288 x 5-minute slots for high-resolution 24h clock dial
+        var slotSec = new Dictionary<string, int>?[288];
         var procSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var procTagSec = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
@@ -248,6 +250,21 @@ public sealed class ReportEngine
                     hourlySec[h] = hMap;
                 }
                 hMap[tid] = hMap.GetValueOrDefault(tid) + dur;
+
+                // Distribute duration across 5-minute clock slots accurately
+                int startSecOfDay = startTs.Hour * 3600 + startTs.Minute * 60 + startTs.Second;
+                int rem = dur;
+                int cur = startSecOfDay;
+                while (rem > 0 && cur < 86400)
+                {
+                    int slotIdx = cur / 300;
+                    int slotEnd = (slotIdx + 1) * 300;
+                    int chunk = Math.Min(rem, slotEnd - cur);
+                    slotSec[slotIdx] ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    slotSec[slotIdx]![tid] = slotSec[slotIdx]!.GetValueOrDefault(tid) + chunk;
+                    cur += chunk;
+                    rem -= chunk;
+                }
             }
 
             var disp = string.IsNullOrWhiteSpace(res.DisplayName) ? ev.Process : res.DisplayName;
@@ -329,6 +346,36 @@ public sealed class ReportEngine
             })
             .ToList();
 
+        var timeline = new List<TimeSliceDto>();
+        for (int s = 0; s < 288; s++)
+        {
+            var map = slotSec[s];
+            if (map == null || map.Count == 0) continue;
+            int totalSlot = 0;
+            string domTag = RuleEngine.UntaggedId;
+            int bestVal = -1;
+            foreach (var kv in map)
+            {
+                totalSlot += kv.Value;
+                if (kv.Value > bestVal)
+                {
+                    bestVal = kv.Value;
+                    domTag = kv.Key;
+                }
+            }
+            if (totalSlot < 30) continue;
+            int sm = s * 5;
+            int em = sm + 5;
+            if (timeline.Count > 0 && timeline[^1].EndMin == sm && string.Equals(timeline[^1].TagId, domTag, StringComparison.OrdinalIgnoreCase))
+            {
+                timeline[^1].EndMin = em;
+            }
+            else
+            {
+                timeline.Add(new TimeSliceDto { StartMin = sm, EndMin = em, TagId = domTag });
+            }
+        }
+
         return new DayReportDto
         {
             Day = dt.ToString("yyyy-MM-dd"),
@@ -339,6 +386,7 @@ public sealed class ReportEngine
             Switches = switches,
             MaxStreakMinutes = Math.Round(maxStreak / 60.0, 1),
             Hourly = hourlyOut,
+            Timeline = timeline,
             TopProcs = topProcs
         };
     }

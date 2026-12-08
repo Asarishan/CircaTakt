@@ -21,6 +21,12 @@
     --danger: #FF453A;
     --success: #30D158;
     --untagged: #545458;
+    --heat-empty: #2C2C2E;
+    --dial-bg-inner: #2A2A2D;
+    --dial-bg-outer: #1E1E21;
+    --dial-elapsed: rgba(255, 255, 255, 0.05);
+    --dial-hand: #F5F5F7;
+    --dial-pivot: #3A3A3D;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.48);
     --font: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   }
@@ -41,6 +47,12 @@
     --danger: #FF3B30;
     --success: #34C759;
     --untagged: #C7C7CC;
+    --heat-empty: #E8E8ED;
+    --dial-bg-inner: #F7F7FA;
+    --dial-bg-outer: #EAEAEF;
+    --dial-elapsed: rgba(0, 0, 0, 0.045);
+    --dial-hand: #1D1D1F;
+    --dial-pivot: #D1D1D6;
     --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.14);
   }
 
@@ -220,11 +232,11 @@
   .cat-stat-val { font-size: 14px; font-weight: 600; color: var(--text); padding-left: 14px; }
   .dot { width: 8px; height: 8px; border-radius: 99px; display: inline-block; flex-shrink: 0; }
 
-  /* 24h Compact Matrix (when switched to 24h view on multi-day) */
+  /* 24h Compact Matrix & Single-Category Depth Heatmap */
   .dna-wrap { overflow-x: auto; }
   .dna-grid {
-    display: grid; grid-template-columns: 62px repeat(24, minmax(18px, 1fr));
-    gap: 3px; min-width: 560px;
+    display: grid; grid-template-columns: 52px repeat(24, minmax(18px, 1fr));
+    gap: 4px; min-width: 560px;
   }
   .dna-h { text-align: center; font-size: 11px; color: var(--text-3); padding-bottom: 4px; }
   .dna-day {
@@ -233,10 +245,62 @@
   }
   .dna-day:hover, .dna-day.sel { color: var(--text); background: var(--surface-2); font-weight: 600; }
   .dna-cell {
-    height: 26px; border-radius: 4px; background: var(--surface-2);
+    height: 25px; border-radius: 5px; background: var(--heat-empty);
     overflow: hidden; display: flex; flex-direction: column-reverse; cursor: pointer;
+    transition: transform .1s ease;
   }
-  .dna-cell:hover { outline: 1.5px solid var(--accent); outline-offset: -1px; }
+  .dna-cell:hover { outline: 1.5px solid var(--text-2); outline-offset: -1px; }
+  .dna-cell.heat-cell { display: block; border-radius: 6px; }
+  .heat-legend {
+    display: flex; align-items: center; justify-content: flex-end; gap: 5px;
+    margin-top: 10px; font-size: 11px; color: var(--text-3);
+  }
+  .heat-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+
+  /* 24-Hour Circular Clock Dial (Today View) */
+  .dial-wrap {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 4px 0 6px;
+  }
+  .dial-svg { width: 100%; max-width: 326px; height: auto; display: block; overflow: visible; }
+  .dial-slice { cursor: pointer; transition: opacity .15s; }
+  .dial-slice:hover { opacity: 1 !important; filter: brightness(1.08); }
+
+  /* Clickable Category Selector Menu (Trend Card Header) */
+  .cat-menu-wrap { position: relative; display: inline-block; }
+  .cat-menu-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface-2); color: var(--text);
+    border: none; border-radius: 8px;
+    padding: 6px 11px; font-size: 13.5px; font-weight: 600;
+    cursor: pointer; font-family: inherit;
+  }
+  .cat-menu-btn:hover { background: var(--surface-hover); }
+  .cat-menu-btn svg { width: 13px; height: 13px; stroke: var(--text-2); fill: none; stroke-width: 2; }
+  .cat-menu-pop {
+    position: absolute; left: 0; top: calc(100% + 6px); z-index: 120;
+    min-width: 210px; padding: 6px;
+    background: var(--surface-2); border: 1px solid var(--hairline-strong);
+    border-radius: 10px; box-shadow: var(--shadow-pop);
+    display: none; flex-direction: column; gap: 2px;
+  }
+  .cat-menu-pop.open { display: flex; }
+  .cat-menu-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    width: 100%; border: none; background: transparent; color: var(--text);
+    padding: 7px 10px; border-radius: 7px; font-size: 13px; font-family: inherit;
+    cursor: pointer; text-align: left;
+  }
+  .cat-menu-item:hover { background: var(--surface-hover); }
+  .cat-menu-item.active { background: var(--surface-hover); font-weight: 600; }
+  .cat-menu-item-l { display: flex; align-items: center; gap: 8px; }
+  .cat-menu-div { height: 1px; background: var(--hairline); margin: 4px 6px; }
+  .hero-clear-btn {
+    border: none; background: var(--surface-2); color: var(--text-2);
+    border-radius: 99px; padding: 2px 9px; font-size: 11.5px; cursor: pointer;
+    margin-left: 8px; font-family: inherit;
+  }
+  .hero-clear-btn:hover { background: var(--surface-hover); color: var(--text); }
 
   /* App Usage List (Apple Screen Time Most Used Style) */
   .app-row {
@@ -318,11 +382,38 @@
   .modal-title { font-size: 16px; font-weight: 600; }
 
   .prio-row {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 9px 12px; border-radius: 8px; background: var(--surface-2); margin-bottom: 6px;
+    border-radius: 8px; background: var(--surface-2); margin-bottom: 6px;
+    padding: 8px 12px;
   }
-  .prio-left { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
-  .prio-idx { font-size: 12px; color: var(--text-2); width: 18px; }
+  .prio-main {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .prio-left { display: flex; align-items: center; gap: 10px; font-size: 13.5px; flex: 1; min-width: 0; }
+  .prio-idx { font-size: 12px; color: var(--text-2); width: 16px; flex-shrink: 0; }
+  .prio-color-btn {
+    width: 18px; height: 18px; border-radius: 99px; border: 2px solid transparent;
+    cursor: pointer; padding: 0; flex-shrink: 0; transition: transform .1s;
+  }
+  .prio-color-btn:hover { transform: scale(1.12); border-color: var(--text-2); }
+  .prio-name-input {
+    flex: 1; min-width: 90px;
+    background: transparent !important; color: var(--text);
+    border: 1px solid transparent !important; border-radius: 6px;
+    padding: 4px 8px !important; font-size: 13.5px !important; font-weight: 500;
+  }
+  .prio-name-input:hover { background: var(--surface) !important; }
+  .prio-name-input:focus { background: var(--surface) !important; border-color: var(--accent) !important; }
+  .prio-palette {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    padding: 10px 0 2px 26px; margin-top: 8px;
+    border-top: 1px solid var(--hairline);
+  }
+  .c-custom {
+    width: 20px; height: 20px; padding: 0; border: 1px solid var(--hairline-strong);
+    border-radius: 99px; background: transparent; cursor: pointer; overflow: hidden;
+  }
+  .c-custom::-webkit-color-swatch-wrapper { padding: 0; }
+  .c-custom::-webkit-color-swatch { border: none; border-radius: 99px; }
   .icon-btn {
     width: 26px; height: 26px; border: none; border-radius: 6px;
     background: transparent; color: var(--text-2); cursor: pointer;
@@ -439,15 +530,21 @@
         <div class="card">
           <div class="hero-row">
             <div>
-              <div id="hero-label" class="hero-label">日均使用</div>
-              <div style="display:flex;align-items:baseline;gap:12px">
+              <div style="display:flex;align-items:center">
+                <div id="hero-label" class="hero-label" style="margin-bottom:0">日均使用</div>
+                <button id="btn-clear-cat" class="hero-clear-btn" style="display:none">显示全部</button>
+              </div>
+              <div style="display:flex;align-items:baseline;gap:12px;margin-top:4px">
                 <div id="hero-val" class="hero-value num">0 分钟</div>
                 <div id="hero-total" class="caption num"></div>
               </div>
             </div>
-            <div class="seg" id="chart-mode-seg">
-              <button data-mode="daily" class="active">按天</button>
-              <button data-mode="hourly">24 小时</button>
+            <div style="display:flex;align-items:center;gap:10px">
+              <span id="hero-clock-meta" class="caption num" style="display:none"></span>
+              <div class="seg" id="chart-mode-seg">
+                <button data-mode="daily">按天</button>
+                <button data-mode="hourly" class="active">24 小时</button>
+              </div>
             </div>
           </div>
 
@@ -456,10 +553,17 @@
           <div id="cat-summary" class="cat-summary"></div>
         </div>
 
-        <!-- Dedicated Focus Trend Curve -->
-        <div class="card">
+        <!-- Category Trend Card (Clickable Category Menu) -->
+        <div id="trend-card" class="card">
           <div class="card-head">
-            <span class="card-title">专注趋势</span>
+            <div class="cat-menu-wrap">
+              <button id="cat-menu-btn" class="cat-menu-btn" type="button">
+                <span id="cat-menu-dot" class="dot" style="background:var(--accent)"></span>
+                <span id="cat-menu-label">全部类别</span>
+                <svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <div id="cat-menu-pop" class="cat-menu-pop"></div>
+            </div>
             <span id="focus-peak" class="caption num"></span>
           </div>
           <div id="focus-chart"></div>
@@ -604,16 +708,10 @@
       <span class="modal-title">分类与冲突优先级</span>
       <button class="icon-btn" onclick="closeModals()">✕</button>
     </div>
-    <div class="caption" style="margin-bottom:12px">从上到下优先级递减，同时打开多个软件时优先算靠上的分类。</div>
+    <div class="caption" style="margin-bottom:12px">从上到下优先级递减；点击色点或名称可直接修改。</div>
     <div id="prio-list"></div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline)">
-      <input id="new-tag-name" type="text" placeholder="新分类名称" style="flex:1;min-width:120px" />
-      <select id="new-tag-role">
-        <option value="focus">计入专注趋势</option>
-        <option value="entertainment">娱乐类</option>
-        <option value="communication">沟通类</option>
-        <option value="other" selected>常规类</option>
-      </select>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline)">
+      <input id="new-tag-name" type="text" placeholder="新分类名称" style="flex:1;min-width:140px" />
       <div id="color-row" class="color-row"></div>
       <button id="btn-add-tag" class="btn btn-accent">添加</button>
     </div>
@@ -645,13 +743,14 @@
 <div id="toast"></div>
 
 <script>
-  const PALETTE = ['#0A84FF','#F25C54','#30D158','#FF9F0A','#BF5AF2','#64D2FF','#FF375F','#8E8E93'];
+  const PALETTE = ['#0A84FF','#F25C54','#30D158','#FF9F0A','#BF5AF2','#64D2FF','#FF375F','#FFD60A','#5E5CE6','#8E8E93'];
   const state = {
     tab: 'overview',
     range: '7d',
-    chartMode: 'daily', // daily | hourly
-    selectedDayIdx: -1, // -1 = whole range aggregate
-    filterTagId: null,  // null = all
+    chartMode: 'hourly', // daily | hourly
+    selectedDayIdx: -1,  // -1 = whole range aggregate
+    filterTagId: null,   // null = all categories
+    editingColorTagId: null,
     procFilter: 'all',
     procSearch: '',
     pickedColor: PALETTE[4],
@@ -782,10 +881,13 @@
   }
 
   function renderOverview() {
-    const rep = state.report, tags = state.config.tags || [];
+    const rep = state.report, tags = state.config.tags || [], tm = tagMap();
     if (!rep) return;
 
-    // Human-friendly week selector (no "自然周", no "2026-W49")
+    // Validate filterTagId still exists
+    if (state.filterTagId && !tm[state.filterTagId]) state.filterTagId = null;
+
+    // Human-friendly week selector
     const ws = $('week-select');
     const curVal = state.range.startsWith('week:') ? state.range : '';
     const wOpts = rep.week_options || [];
@@ -795,45 +897,77 @@
     const days = rep.days || [];
     if (state.selectedDayIdx >= days.length) state.selectedDayIdx = -1;
 
-    // Auto hourly mode when viewing single day
-    if (days.length <= 1 && state.range === 'today') {
-      state.chartMode = 'hourly';
-      document.querySelectorAll('#chart-mode-seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === 'hourly'));
+    const isTodayView = state.range === 'today';
+    const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
+    const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
+
+    // Hide 按天/24小时 segmented toggle on "今天" view; show live date/time instead
+    $('chart-mode-seg').style.display = isTodayView ? 'none' : 'inline-flex';
+    document.querySelectorAll('#chart-mode-seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
+
+    const clockMeta = $('hero-clock-meta');
+    if (isTodayView) {
+      const now = new Date();
+      const wdNames = ['周日','周一','周二','周三','周四','周五','周六'];
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      clockMeta.textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${wdNames[now.getDay()]} · ${hh}:${mm}`;
+      clockMeta.style.display = 'inline';
+    } else {
+      clockMeta.style.display = 'none';
     }
 
     // Active totals (whole range or selected day)
-    const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const totals = activeDay ? activeDay.totals : (rep.tag_totals || {});
-    const sumMin = Object.values(totals).reduce((a, b) => a + b, 0);
+    const allSumMin = Object.values(totals).reduce((a, b) => a + b, 0);
+    const activeCat = state.filterTagId ? tm[state.filterTagId] : null;
+    const displaySumMin = activeCat ? (totals[activeCat.id] || 0) : allSumMin;
+
+    $('btn-clear-cat').style.display = activeCat ? 'inline-block' : 'none';
 
     if (activeDay) {
-      $('hero-label').textContent = `${activeDay.label} ${activeDay.wd}`;
-      $('hero-val').textContent = fmtDur(sumMin);
+      $('hero-label').innerHTML = activeCat
+        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · ${activeDay.label} ${activeDay.wd}`
+        : `${activeDay.label} ${activeDay.wd}`;
+      $('hero-val').textContent = fmtDur(displaySumMin);
       $('hero-total').textContent = '';
-    } else if (days.length > 1) {
-      $('hero-label').textContent = '日均使用';
-      $('hero-val').textContent = fmtDur(sumMin / days.length);
-      $('hero-total').textContent = `${days.length} 天累计 ${fmtShort(sumMin)}`;
+    } else if (!isTodayView && days.length > 1) {
+      $('hero-label').innerHTML = activeCat
+        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 日均`
+        : '日均使用';
+      $('hero-val').textContent = fmtDur(displaySumMin / days.length);
+      $('hero-total').textContent = `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
     } else {
-      $('hero-label').textContent = '今日总计';
-      $('hero-val').textContent = fmtDur(sumMin);
+      $('hero-label').innerHTML = activeCat
+        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 今日`
+        : '今日总计';
+      $('hero-val').textContent = fmtDur(displaySumMin);
       $('hero-total').textContent = '';
     }
 
+    // Hide multi-day trend card on single-day Today view
+    $('trend-card').style.display = isTodayView ? 'none' : 'block';
+
     if (!days.length) {
-      $('main-chart').innerHTML = `<div class="empty">暂无记录，使用电脑几分钟后自动呈现。</div>`;
+      if (isTodayView) {
+        renderClockDial({ day: '', label: '今天', wd: '', totals: {}, hourly: {}, timeline: [] }, tags, true);
+      } else {
+        $('main-chart').innerHTML = `<div class="empty">暂无记录，使用电脑几分钟后自动呈现。</div>`;
+      }
       $('cat-ribbon').innerHTML = '';
       $('cat-summary').innerHTML = '';
-      $('focus-chart').innerHTML = `<div class="empty">暂无专注记录</div>`;
+      $('focus-chart').innerHTML = `<div class="empty">暂无记录</div>`;
       $('focus-peak').textContent = '';
       $('top-apps-list').innerHTML = `<div class="empty">暂无软件记录</div>`;
       return;
     }
 
     // Main chart
-    if (state.chartMode === 'hourly') {
-      if (days.length === 1 || activeDay) {
-        renderHourlyBars(activeDay || days[0], tags);
+    if (isSingleDayClock) {
+      renderClockDial(days[0], tags, isTodayView);
+    } else if (state.chartMode === 'hourly') {
+      if (activeDay) {
+        renderClockDial(activeDay, tags, false);
       } else {
         renderHourlyMatrix(days, tags);
       }
@@ -843,7 +977,7 @@
 
     // Category proportional ribbon + clean inline breakdown
     const nonZeroTags = tags.filter(t => (totals[t.id] || 0) > 0);
-    const denom = Math.max(1, sumMin);
+    const denom = Math.max(1, allSumMin);
     $('cat-ribbon').innerHTML = nonZeroTags.map(t => {
       const pct = ((totals[t.id] || 0) / denom) * 100;
       const dim = state.filterTagId && state.filterTagId !== t.id ? 'opacity:0.2;' : '';
@@ -866,8 +1000,148 @@
       };
     });
 
-    renderFocusCurve(days, tags);
+    if (!isTodayView) {
+      renderCategoryTrendCard(days, tags, totals);
+    }
     renderTopApps(days, activeDay);
+  }
+
+  function polar(cx, cy, r, deg) {
+    const rad = (deg - 90) * Math.PI / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  }
+
+  function sectorPath(cx, cy, rIn, rOut, startDeg, endDeg) {
+    let span = endDeg - startDeg;
+    if (span <= 0.05) return '';
+    if (span >= 359.95) span = 359.95;
+    const eDeg = startDeg + span;
+    const large = span > 180 ? 1 : 0;
+    const [x1, y1] = polar(cx, cy, rOut, startDeg);
+    const [x2, y2] = polar(cx, cy, rOut, eDeg);
+    const [x3, y3] = polar(cx, cy, rIn, eDeg);
+    const [x4, y4] = polar(cx, cy, rIn, startDeg);
+    return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOut} ${rOut} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${x3.toFixed(2)} ${y3.toFixed(2)} A ${rIn} ${rIn} 0 ${large} 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;
+  }
+
+  function fmtClockMin(m) {
+    const clamped = Math.max(0, Math.min(1440, Math.round(m)));
+    const hh = Math.floor(clamped / 60) % 24;
+    const mm = clamped % 60;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  }
+
+  function renderClockDial(d, tags, isLiveToday) {
+    const tm = tagMap();
+    const cx = 160, cy = 152, rDial = 114, rOut = 104, rIn = 20;
+    const now = new Date();
+    const nowMin = isLiveToday ? (now.getHours() * 60 + now.getMinutes()) : 1440;
+    const nowDeg = (nowMin / 1440) * 360;
+
+    // Build timeline slices (use high-res 5m timeline if available, fallback to hourly)
+    let slices = (d.timeline || []).map(s => ({
+      start: s.start_min,
+      end: isLiveToday ? Math.min(s.end_min, Math.max(s.start_min + 5, nowMin)) : s.end_min,
+      tag_id: s.tag_id
+    }));
+    if (!slices.length && d.hourly) {
+      for (let h = 0; h < 24; h++) {
+        const hd = d.hourly[String(h)] || {};
+        let cursor = h * 60;
+        tags.forEach(t => {
+          const mins = hd[t.id] || 0;
+          if (mins > 0) {
+            slices.push({ start: cursor, end: Math.min((h + 1) * 60, cursor + mins), tag_id: t.id });
+            cursor += mins;
+          }
+        });
+      }
+    }
+
+    let svg = `<div class="dial-wrap"><svg class="dial-svg" viewBox="0 0 320 304">
+      <defs>
+        <radialGradient id="dialFace" cx="50%" cy="46%" r="54%">
+          <stop offset="0%" stop-color="var(--dial-bg-inner)"/>
+          <stop offset="100%" stop-color="var(--dial-bg-outer)"/>
+        </radialGradient>
+        <filter id="handShadow" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#000" flood-opacity="0.35"/>
+        </filter>
+      </defs>`;
+
+    // Matte sculptural dial body
+    svg += `<circle cx="${cx}" cy="${cy}" r="${rDial}" fill="url(#dialFace)" stroke="var(--hairline)" stroke-width="1"/>`;
+
+    // Swept elapsed area from 00:00 to current time (colorless / neutral track)
+    if (nowDeg > 0.2) {
+      svg += `<path d="${sectorPath(cx, cy, rIn, rOut, 0, nowDeg)}" fill="var(--dial-elapsed)"/>`;
+    }
+
+    // Subtle concentric guide rings
+    svg += `<circle cx="${cx}" cy="${cy}" r="${rOut}" fill="none" stroke="var(--hairline)" stroke-width="0.8"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="61" fill="none" stroke="var(--hairline)" stroke-width="0.7" stroke-dasharray="2 4" opacity="0.7"/>`;
+
+    // Active category swept wedges
+    slices.forEach((s, idx) => {
+      const sDeg = (s.start / 1440) * 360;
+      const eDeg = (s.end / 1440) * 360;
+      if (eDeg - sDeg < 0.2) return;
+      const col = tagColor(s.tag_id);
+      const op = state.filterTagId && state.filterTagId !== s.tag_id ? '0.12' : '0.9';
+      svg += `<path class="dial-slice" data-si="${idx}" d="${sectorPath(cx, cy, rIn, rOut, sDeg, eDeg)}" fill="${col}" opacity="${op}"/>`;
+    });
+
+    // 24-hour perimeter ticks & clean numerals (00 top, 06 right, 12 bottom, 18 left)
+    for (let h = 0; h < 24; h++) {
+      const deg = (h / 24) * 360;
+      const isMajor = h % 6 === 0;
+      const isMid = h % 3 === 0 && !isMajor;
+      const tickIn = isMajor ? rDial - 6 : (isMid ? rDial - 4 : rDial - 2.5);
+      const tickOut = rDial;
+      const [x1, y1] = polar(cx, cy, tickIn, deg);
+      const [x2, y2] = polar(cx, cy, tickOut, deg);
+      svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMajor ? 'var(--text-2)' : 'var(--hairline-strong)'}" stroke-width="${isMajor ? 1.5 : 1}" stroke-linecap="round"/>`;
+
+      if (isMajor || isMid) {
+        const [lx, ly] = polar(cx, cy, rDial + 15, deg);
+        svg += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" font-size="${isMajor ? 11.5 : 10}" font-weight="${isMajor ? 600 : 400}" fill="${isMajor ? 'var(--text-2)' : 'var(--text-3)'}" class="num">${String(h).padStart(2, '0')}</text>`;
+      }
+    }
+
+    // Current-time minimalist rounded hand (cleanly anchored inside center pivot)
+    if (isLiveToday) {
+      const [hx, hy] = polar(cx, cy, rOut + 2, nowDeg);
+      svg += `<line x1="${cx}" y1="${cy}" x2="${hx.toFixed(2)}" y2="${hy.toFixed(2)}" stroke="var(--dial-hand)" stroke-width="3.8" stroke-linecap="round" filter="url(#handShadow)"/>`;
+    }
+
+    // Raised minimalist center pivot
+    svg += `<circle cx="${cx}" cy="${cy}" r="11" fill="var(--surface)" stroke="var(--hairline-strong)" stroke-width="1"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="var(--dial-pivot)" stroke="var(--hairline-strong)" stroke-width="0.8"/>`;
+
+    svg += `</svg></div>`;
+    const box = $('main-chart');
+    box.innerHTML = svg;
+
+    box.querySelectorAll('.dial-slice').forEach(el => {
+      const s = slices[Number(el.dataset.si)];
+      el.onmouseenter = e => {
+        const t = tm[s.tag_id] || { name: '未分类', color: 'var(--untagged)' };
+        const dur = Math.max(1, Math.round(s.end - s.start));
+        const hKey = String(Math.floor(s.start / 60));
+        const hd = (d.hourly || {})[hKey] || {};
+        const hRows = tags.map(x => [x.name, hd[x.id] || 0, tagColor(x.id)]).filter(([, v]) => v > 0);
+        const extra = hRows.length > 1
+          ? `<div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--hairline);font-size:11.5px;color:var(--text-2)">该时段构成${hRows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:3px"><span><span class="dot" style="background:${c};margin-right:5px"></span>${n}</span><span class="num">${Math.round(v)}m</span></div>`).join('')}</div>`
+          : '';
+        showTT(e, `<div style="font-weight:600" class="num">${fmtClockMin(s.start)} – ${fmtClockMin(s.end)}</div>
+          <div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px">
+            <span><span class="dot" style="background:${tagColor(s.tag_id)};margin-right:6px"></span>${t.name}</span>
+            <span class="num" style="font-weight:600">${fmtShort(dur)}</span>
+          </div>${extra}`);
+      };
+      el.onmousemove = moveTT;
+      el.onmouseleave = hideTT;
+    });
   }
 
   function renderDailyBars(days, tags) {
@@ -991,24 +1265,48 @@
     });
   }
 
+  function heatFill(baseColor, mins) {
+    if (!mins || mins <= 0) return 'var(--heat-empty)';
+    let pct = 24;
+    if (mins > 42) pct = 96;
+    else if (mins > 24) pct = 72;
+    else if (mins > 10) pct = 46;
+    return `color-mix(in srgb, ${baseColor} ${pct}%, var(--heat-empty))`;
+  }
+
   function renderHourlyMatrix(days, tags) {
+    const tm = tagMap();
+    const selTag = state.filterTagId ? tm[state.filterTagId] : null;
+    const selColor = selTag ? tagColor(selTag.id) : null;
+
     let html = `<div class="dna-wrap"><div class="dna-grid"><div></div>`;
     for (let h = 0; h < 24; h++) html += `<div class="dna-h num">${h % 6 === 0 ? String(h).padStart(2, '0') : ''}</div>`;
     days.forEach((d, idx) => {
       html += `<button class="dna-day ${idx === state.selectedDayIdx ? 'sel' : ''}" data-i="${idx}">${d.wd}</button>`;
       for (let h = 0; h < 24; h++) {
         const hd = d.hourly[String(h)] || {};
-        const entries = tags.map(t => [t.id, hd[t.id] || 0]).filter(([, v]) => v > 0);
-        const sum = entries.reduce((a, [, v]) => a + v, 0);
-        const sc = sum > 60 ? 60 / sum : 1;
-        const segs = entries.map(([tid, v]) => {
-          const op = state.filterTagId && state.filterTagId !== tid ? 'opacity:0.15;' : '';
-          return `<div style="height:${(v * sc / 60 * 100).toFixed(1)}%;background:${tagColor(tid)};${op}"></div>`;
-        }).join('');
-        html += `<div class="dna-cell" data-i="${idx}" data-h="${h}">${segs}</div>`;
+        if (selTag) {
+          // Single-category monochromatic color-depth tile heatmap (Image 3 style)
+          const mins = hd[selTag.id] || 0;
+          const bg = heatFill(selColor, mins);
+          html += `<div class="dna-cell heat-cell" data-i="${idx}" data-h="${h}" style="background:${bg}"></div>`;
+        } else {
+          // All-categories multi-color stacked matrix (Image 2 style)
+          const entries = tags.map(t => [t.id, hd[t.id] || 0]).filter(([, v]) => v > 0);
+          const sum = entries.reduce((a, [, v]) => a + v, 0);
+          const sc = sum > 60 ? 60 / sum : 1;
+          const segs = entries.map(([tid, v]) => `<div style="height:${(v * sc / 60 * 100).toFixed(1)}%;background:${tagColor(tid)}"></div>`).join('');
+          html += `<div class="dna-cell" data-i="${idx}" data-h="${h}">${segs}</div>`;
+        }
       }
     });
     html += `</div></div>`;
+
+    if (selTag) {
+      const levels = [0, 6, 18, 34, 52];
+      html += `<div class="heat-legend"><span>少</span>${levels.map(v => `<span class="heat-swatch" style="background:${heatFill(selColor, v)}"></span>`).join('')}<span>多</span></div>`;
+    }
+
     const box = $('main-chart');
     box.innerHTML = html;
     box.querySelectorAll('.dna-day').forEach(b => b.onclick = () => {
@@ -1020,28 +1318,81 @@
       c.onmouseenter = e => {
         const d = days[Number(c.dataset.i)], h = Number(c.dataset.h);
         const hd = d.hourly[String(h)] || {};
-        const rows = tags.map(t => [t.name, hd[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
         const hStr = `${String(h).padStart(2,'0')}:00 – ${String((h+1)%24).padStart(2,'0')}:00`;
-        const body = rows.length
-          ? rows.map(([n, v, col]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${col};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${Math.round(v)}m</span></div>`).join('')
-          : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+        if (selTag) {
+          const mins = Math.round(hd[selTag.id] || 0);
+          const body = mins > 0
+            ? `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${selColor};margin-right:6px"></span>${selTag.name}</span><span class="num" style="font-weight:600">${mins}m</span></div>`
+            : `<div style="color:var(--text-2);margin-top:4px">${selTag.name} · 无记录</div>`;
+          showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+        } else {
+          const rows = tags.map(t => [t.name, hd[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
+          const body = rows.length
+            ? rows.map(([n, v, col]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${col};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${Math.round(v)}m</span></div>`).join('')
+            : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
+          showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+        }
       };
       c.onmousemove = moveTT; c.onmouseleave = hideTT;
     });
   }
 
-  function renderFocusCurve(days, tags) {
-    const focusColor = tags.find(t => t.role === 'focus')?.color || 'var(--accent)';
-    const best = days.reduce((a, b) => b.max_streak_minutes > a.max_streak_minutes ? b : a, days[0]);
-    $('focus-peak').textContent = best && best.max_streak_minutes > 0
-      ? `最长连续 ${fmtDur(best.max_streak_minutes)}`
-      : '';
+  function renderCategoryTrendCard(days, tags, totals) {
+    const tm = tagMap();
+    const selTag = state.filterTagId ? tm[state.filterTagId] : null;
+    const strokeCol = selTag ? tagColor(selTag.id) : 'var(--accent)';
+    const allTotalMin = Object.values(totals || {}).reduce((a, b) => a + b, 0);
+
+    // Update menu button label & dot
+    $('cat-menu-dot').style.background = strokeCol;
+    $('cat-menu-label').textContent = selTag ? `${selTag.name}趋势` : '全部类别趋势';
+
+    // Populate clickable category menu popover
+    const pop = $('cat-menu-pop');
+    let menuHtml = `<button type="button" class="cat-menu-item ${!selTag ? 'active' : ''}" data-tid="">
+      <span class="cat-menu-item-l"><span class="dot" style="background:var(--accent)"></span><span>全部类别</span></span>
+      <span class="caption num">${fmtShort(allTotalMin)}</span>
+    </button><div class="cat-menu-div"></div>`;
+
+    tags.forEach(t => {
+      const m = (totals || {})[t.id] || 0;
+      menuHtml += `<button type="button" class="cat-menu-item ${state.filterTagId === t.id ? 'active' : ''}" data-tid="${t.id}">
+        <span class="cat-menu-item-l"><span class="dot" style="background:${tagColor(t.id)}"></span><span>${t.name}</span></span>
+        <span class="caption num">${fmtShort(m)}</span>
+      </button>`;
+    });
+    pop.innerHTML = menuHtml;
+
+    pop.querySelectorAll('.cat-menu-item').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const tid = btn.dataset.tid || null;
+        state.filterTagId = tid;
+        if (tid) state.chartMode = 'hourly';
+        pop.classList.remove('open');
+        renderOverview();
+      };
+    });
+
+    // Compute daily minutes for selected category (or all categories)
+    const dailyMins = days.map(d => {
+      if (selTag) return d.totals[selTag.id] || 0;
+      return Object.values(d.totals).reduce((a, b) => a + b, 0);
+    });
+    const sumMin = dailyMins.reduce((a, b) => a + b, 0);
+    const maxMin = Math.max(...dailyMins, 0);
+    const peakIdx = dailyMins.indexOf(maxMin);
+    const peakDay = peakIdx >= 0 ? days[peakIdx] : null;
+
+    $('focus-peak').textContent = maxMin > 0 && peakDay
+      ? `${selTag ? `共 ${fmtShort(sumMin)} · ` : ''}最高 ${fmtDur(maxMin)} (${peakDay.wd})`
+      : '暂无记录';
 
     const W = 740, H = 148, pL = 36, pR = 16, pT = 18, pB = 26;
     const cw = W - pL - pR, ch = H - pT - pB;
-    const vals = days.map(d => d.max_streak_minutes / 60);
-    const maxH = Math.max(1, Math.ceil(Math.max(...vals, 0.5)));
+    const vals = dailyMins.map(m => m / 60);
+    const rawMax = Math.max(...vals, 0.4);
+    const maxH = rawMax <= 1 ? 1 : (rawMax <= 2 ? 2 : Math.ceil(rawMax / 2) * 2);
     const sw = cw / days.length;
 
     let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
@@ -1055,27 +1406,30 @@
     const pts = days.map((d, i) => ({
       x: pL + sw * i + sw / 2,
       y: pT + ch - (vals[i] / maxH) * ch,
+      mins: dailyMins[i],
       d
     }));
 
     if (pts.length > 1) {
       const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
       const areaPath = `${linePath} L ${pts[pts.length - 1].x} ${pT + ch} L ${pts[0].x} ${pT + ch} Z`;
-      svg += `<path d="${areaPath}" fill="${focusColor}" opacity="0.1"/>`;
-      svg += `<path d="${linePath}" fill="none" stroke="${focusColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      svg += `<path d="${areaPath}" fill="${strokeCol}" opacity="0.12"/>`;
+      svg += `<path d="${linePath}" fill="none" stroke="${strokeCol}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
 
-    pts.forEach(p => {
-      svg += `<circle class="f-pt" data-day="${p.d.label}" data-wd="${p.d.wd}" data-st="${p.d.max_streak_minutes}" data-sw="${p.d.switches}" cx="${p.x}" cy="${p.y}" r="4" fill="var(--surface)" stroke="${focusColor}" stroke-width="2.2" style="cursor:pointer"/>`;
+    pts.forEach((p, idx) => {
+      svg += `<circle class="f-pt" data-i="${idx}" cx="${p.x}" cy="${p.y}" r="4.2" fill="var(--surface)" stroke="${strokeCol}" stroke-width="2.2" style="cursor:pointer"/>`;
       svg += `<text x="${p.x}" y="${H - 6}" text-anchor="middle" font-size="12" fill="var(--text-2)">${p.d.wd}</text>`;
     });
     svg += `</svg>`;
+
     const box = $('focus-chart');
     box.innerHTML = svg;
+    const catLabel = selTag ? selTag.name : '总计使用';
     box.querySelectorAll('.f-pt').forEach(c => {
-      c.onmouseenter = e => showTT(e, `<div style="font-weight:600">${c.dataset.day} ${c.dataset.wd}</div>
-        <div style="margin-top:4px;color:var(--text-2)">最长连续专注 <strong style="color:var(--text)" class="num">${fmtDur(Number(c.dataset.st))}</strong></div>
-        <div style="margin-top:2px;color:var(--text-2)">中途切出 <strong style="color:var(--text)" class="num">${c.dataset.sw} 次</strong></div>`);
+      const p = pts[Number(c.dataset.i)];
+      c.onmouseenter = e => showTT(e, `<div style="font-weight:600">${p.d.label} ${p.d.wd}</div>
+        <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${strokeCol};margin-right:6px"></span>${catLabel} <strong style="color:var(--text);margin-left:6px" class="num">${fmtDur(p.mins)}</strong></div>`);
       c.onmousemove = moveTT; c.onmouseleave = hideTT;
     });
   }
@@ -1192,20 +1546,63 @@
   function renderTagModal() {
     const tags = state.config.tags || [];
     const ranked = tags.filter(t => t.id !== 'untagged');
-    $('prio-list').innerHTML = ranked.map((t, idx) => `
-      <div class="prio-row">
-        <div class="prio-left">
-          <span class="prio-idx num">${idx + 1}</span>
-          <span class="dot" style="background:${t.color}"></span>
-          <span>${t.name}</span>
+    $('prio-list').innerHTML = ranked.map((t, idx) => {
+      const openPal = state.editingColorTagId === t.id;
+      const swatches = openPal ? `<div class="prio-palette">
+        ${PALETTE.map(c => `<button type="button" class="c-dot ${c.toLowerCase() === (t.color || '').toLowerCase() ? 'picked' : ''}" data-tid="${t.id}" data-c="${c}" style="background:${c}"></button>`).join('')}
+        <input type="color" class="c-custom" data-tid="${t.id}" value="${t.color || '#0A84FF'}" title="自定义颜色" />
+      </div>` : '';
+      return `<div class="prio-row">
+        <div class="prio-main">
+          <div class="prio-left">
+            <span class="prio-idx num">${idx + 1}</span>
+            <button type="button" class="prio-color-btn" data-tid="${t.id}" style="background:${t.color}" title="修改颜色"></button>
+            <input type="text" class="prio-name-input" data-tid="${t.id}" data-orig="${t.name.replace(/"/g, '&quot;')}" value="${t.name.replace(/"/g, '&quot;')}" title="点击修改名称" />
+          </div>
+          <div style="display:flex;align-items:center;gap:2px;flex-shrink:0">
+            <button class="icon-btn mv" data-i="${idx}" data-d="-1" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+            <button class="icon-btn mv" data-i="${idx}" data-d="1" ${idx === ranked.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+            ${!t.builtin ? `<button class="icon-btn del td" data-id="${t.id}" title="删除">✕</button>` : ''}
+          </div>
         </div>
-        <div>
-          <button class="icon-btn mv" data-i="${idx}" data-d="-1" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
-          <button class="icon-btn mv" data-i="${idx}" data-d="1" ${idx === ranked.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-          ${!t.builtin ? `<button class="icon-btn del td" data-id="${t.id}" title="删除">✕</button>` : ''}
-        </div>
-      </div>
-    `).join('');
+        ${swatches}
+      </div>`;
+    }).join('');
+
+    $('prio-list').querySelectorAll('.prio-color-btn').forEach(b => b.onclick = () => {
+      const tid = b.dataset.tid;
+      state.editingColorTagId = state.editingColorTagId === tid ? null : tid;
+      renderTagModal();
+    });
+
+    $('prio-list').querySelectorAll('.prio-palette .c-dot').forEach(b => b.onclick = async () => {
+      await api('/api/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.tid, color: b.dataset.c }) });
+      state.editingColorTagId = null;
+      toast('已更新颜色');
+      await loadAll();
+    });
+
+    $('prio-list').querySelectorAll('.prio-palette .c-custom').forEach(inp => inp.onchange = async () => {
+      await api('/api/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: inp.dataset.tid, color: inp.value }) });
+      state.editingColorTagId = null;
+      toast('已更新颜色');
+      await loadAll();
+    });
+
+    $('prio-list').querySelectorAll('.prio-name-input').forEach(inp => {
+      const commit = async () => {
+        const next = inp.value.trim();
+        const orig = inp.dataset.orig || '';
+        if (!next) { inp.value = orig; return; }
+        if (next === orig) return;
+        inp.dataset.orig = next;
+        await api('/api/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: inp.dataset.tid, name: next }) });
+        toast('已更新分类名称');
+        await loadAll();
+      };
+      inp.onblur = commit;
+      inp.onkeydown = e => { if (e.key === 'Enter') { inp.blur(); } else if (e.key === 'Escape') { inp.value = inp.dataset.orig || ''; inp.blur(); } };
+    });
 
     $('prio-list').querySelectorAll('.mv').forEach(b => b.onclick = async () => {
       const i = Number(b.dataset.i), j = i + Number(b.dataset.d);
@@ -1219,7 +1616,7 @@
       await loadAll();
     });
 
-    $('color-row').innerHTML = PALETTE.map(c =>
+    $('color-row').innerHTML = PALETTE.slice(0, 8).map(c =>
       `<button type="button" class="c-dot ${c === state.pickedColor ? 'picked' : ''}" data-c="${c}" style="background:${c}"></button>`
     ).join('');
     $('color-row').querySelectorAll('button').forEach(b => b.onclick = () => { state.pickedColor = b.dataset.c; renderTagModal(); });
@@ -1268,34 +1665,33 @@
   // Events
   document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 
+  $('cat-menu-btn').onclick = e => {
+    e.stopPropagation();
+    $('cat-menu-pop').classList.toggle('open');
+  };
+  document.addEventListener('click', () => {
+    const pop = $('cat-menu-pop');
+    if (pop) pop.classList.remove('open');
+  });
+
+  $('btn-clear-cat').onclick = () => { state.filterTagId = null; renderOverview(); };
+
   document.querySelectorAll('#range-seg button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#range-seg button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
     state.range = b.dataset.range;
     state.selectedDayIdx = -1;
-    state.chartMode = b.dataset.range === 'today' ? 'hourly' : 'daily';
-    document.querySelectorAll('#chart-mode-seg button').forEach(x => x.classList.toggle('active', x.dataset.mode === state.chartMode));
-    const initTab = new URLSearchParams(location.search).get('tab');
-  if (initTab && ['overview', 'apps', 'settings'].includes(initTab)) {
-    state.tab = initTab;
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === initTab));
-    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + initTab));
-  }
-  loadAll();
+    if (b.dataset.range !== 'today') {
+      document.querySelectorAll('#chart-mode-seg button').forEach(x => x.classList.toggle('active', x.dataset.mode === state.chartMode));
+    }
+    loadAll();
   });
 
   $('week-select').onchange = e => {
     if (!e.target.value) return;
     document.querySelectorAll('#range-seg button').forEach(x => x.classList.remove('active'));
-    state.range = e.target.value; state.selectedDayIdx = -1; state.chartMode = 'daily';
-    document.querySelectorAll('#chart-mode-seg button').forEach(x => x.classList.toggle('active', x.dataset.mode === 'daily'));
-    const initTab = new URLSearchParams(location.search).get('tab');
-  if (initTab && ['overview', 'apps', 'settings'].includes(initTab)) {
-    state.tab = initTab;
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === initTab));
-    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + initTab));
-  }
-  loadAll();
+    state.range = e.target.value; state.selectedDayIdx = -1;
+    loadAll();
   };
 
   document.querySelectorAll('#chart-mode-seg button').forEach(b => b.onclick = () => {
@@ -1316,15 +1712,16 @@
     await loadAll();
   };
 
-  $('btn-open-tags').onclick = () => { renderTagModal(); $('modal-tags').classList.add('open'); };
+  $('btn-open-tags').onclick = () => { state.editingColorTagId = null; renderTagModal(); $('modal-tags').classList.add('open'); };
   $('btn-open-paths').onclick = () => { renderPathModal(); $('modal-paths').classList.add('open'); };
 
   $('btn-add-tag').onclick = async () => {
     const name = $('new-tag-name').value.trim();
     if (!name) return;
-    await api('/api/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, role: $('new-tag-role').value, color: state.pickedColor }) });
+    await api('/api/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, color: state.pickedColor }) });
     $('new-tag-name').value = ''; toast('已添加分类'); await loadAll();
   };
+  $('new-tag-name').onkeydown = e => { if (e.key === 'Enter') $('btn-add-tag').click(); };
 
   $('btn-add-pr').onclick = async () => {
     const p = $('pr-proc').value.trim();
@@ -1357,16 +1754,36 @@
     if (res.ok) { toast('已恢复默认位置'); await loadAll(); }
   };
 
-  const initTab = new URLSearchParams(location.search).get('tab');
+  const qs = new URLSearchParams(location.search);
+  const initTab = qs.get('tab');
   if (initTab && ['overview', 'apps', 'settings'].includes(initTab)) {
     state.tab = initTab;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === initTab));
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + initTab));
   }
-  loadAll();
+  const initRange = qs.get('range');
+  if (initRange && ['today', '7d'].includes(initRange)) {
+    state.range = initRange;
+    document.querySelectorAll('#range-seg button').forEach(x => x.classList.toggle('active', x.dataset.range === initRange));
+  }
+  const initCat = qs.get('cat');
+  if (initCat) state.filterTagId = initCat;
+
+  loadAll().then(() => {
+    if (qs.get('modal') === 'tags') {
+      renderTagModal();
+      $('modal-tags').classList.add('open');
+    }
+  });
   setInterval(async () => {
-    try { state.status = await api('/api/status'); renderChrome(); } catch {}
-  }, 8000);
+    try {
+      state.status = await api('/api/status');
+      renderChrome();
+      if (state.tab === 'overview' && state.range === 'today' && state.report) {
+        renderOverview();
+      }
+    } catch {}
+  }, 30000);
 </script>
 </body>
 </html>

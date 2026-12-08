@@ -204,8 +204,23 @@ public sealed class DayReportDto
     [JsonPropertyName("hourly")]
     public Dictionary<string, Dictionary<string, double>> Hourly { get; set; } = new();
 
+    [JsonPropertyName("timeline")]
+    public List<TimeSliceDto> Timeline { get; set; } = new();
+
     [JsonPropertyName("top_procs")]
     public List<ProcStatDto> TopProcs { get; set; } = new();
+}
+
+public sealed class TimeSliceDto
+{
+    [JsonPropertyName("start_min")]
+    public int StartMin { get; set; }
+
+    [JsonPropertyName("end_min")]
+    public int EndMin { get; set; }
+
+    [JsonPropertyName("tag_id")]
+    public string TagId { get; set; } = "untagged";
 }
 
 public sealed class ProcStatDto
