@@ -288,7 +288,7 @@
 
   /* Scroll Canvas */
   .scroll-area {
-    flex: 1; min-height: 0; overflow-y: auto;
+    flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
     padding: 4px 36px 48px;
     position: relative; z-index: 2;
   }
@@ -298,6 +298,24 @@
 
   .page { max-width: 820px; margin: 0 auto; display: none; }
   .page.active { display: block; }
+
+  /* Spatial View Transitions (Fast-start, damped slow-settle) */
+  .view-out-up    { animation: tgOutUp    125ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  .view-out-down  { animation: tgOutDown  125ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  .view-out-left  { animation: tgOutLeft  120ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  .view-out-right { animation: tgOutRight 120ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  .view-in-bottom { animation: tgInBottom 480ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .view-in-top    { animation: tgInTop    480ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .view-in-right  { animation: tgInRight  460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .view-in-left   { animation: tgInLeft   460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  @keyframes tgOutUp    { from { opacity: 1; transform: translate3d(0, 0, 0); }     to { opacity: 0; transform: translate3d(0, -24px, 0); } }
+  @keyframes tgOutDown  { from { opacity: 1; transform: translate3d(0, 0, 0); }     to { opacity: 0; transform: translate3d(0, 24px, 0); } }
+  @keyframes tgOutLeft  { from { opacity: 1; transform: translate3d(0, 0, 0); }     to { opacity: 0; transform: translate3d(-28px, 0, 0); } }
+  @keyframes tgOutRight { from { opacity: 1; transform: translate3d(0, 0, 0); }     to { opacity: 0; transform: translate3d(28px, 0, 0); } }
+  @keyframes tgInBottom { from { opacity: 0; transform: translate3d(0, 38px, 0); }  to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  @keyframes tgInTop    { from { opacity: 0; transform: translate3d(0, -38px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  @keyframes tgInRight  { from { opacity: 0; transform: translate3d(44px, 0, 0); }  to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  @keyframes tgInLeft   { from { opacity: 0; transform: translate3d(-44px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 
   /* Page Header */
   .page-bar {
@@ -1177,6 +1195,7 @@
           </div>
         </div>
 
+        <div id="overview-stage">
         <!-- Primary Screen Time Card -->
         <div id="hero-card" class="card">
           <div class="hero-row">
@@ -1245,6 +1264,7 @@
             <button id="btn-clear-day" class="btn-text" style="display:none">查看全部</button>
           </div>
           <div id="top-apps-list"></div>
+        </div>
         </div>
       </section>
 
@@ -1541,13 +1561,105 @@
     return tagMap()[id]?.color || 'var(--untagged)';
   }
 
+  const ANIM_CLASSES = ['view-out-up','view-out-down','view-out-left','view-out-right','view-in-bottom','view-in-top','view-in-right','view-in-left'];
+  const TAB_ORDER = { overview: 0, apps: 1, settings: 2 };
+  function rangeOrder(r) {
+    if (r === 'today') return 0;
+    if (r === '7d') return 1;
+    if (r === 'month') return 2;
+    return 3; // week:*
+  }
+  let viewTransToken = 0;
+
+  function clearAnim(el) {
+    if (el) el.classList.remove(...ANIM_CLASSES);
+  }
+  function playInAnim(el, cls) {
+    if (!el || !cls) return;
+    clearAnim(el);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  }
+  function calcViewMotion(wasToday, willBeToday, prevOrd, nextOrd) {
+    if (wasToday && !willBeToday) return { outCls: 'view-out-up', inCls: 'view-in-bottom' };
+    if (!wasToday && willBeToday) return { outCls: 'view-out-down', inCls: 'view-in-top' };
+    return (nextOrd >= prevOrd)
+      ? { outCls: 'view-out-left', inCls: 'view-in-right' }
+      : { outCls: 'view-out-right', inCls: 'view-in-left' };
+  }
+
   function switchTab(tab) {
+    if (tab === state.tab) return;
+    const prevTab = state.tab;
+    const wasToday = (prevTab === 'overview' && state.range === 'today');
+    const willBeToday = (tab === 'overview' && state.range === 'today');
+    const { outCls, inCls } = calcViewMotion(wasToday, willBeToday, TAB_ORDER[prevTab] ?? 0, TAB_ORDER[tab] ?? 0);
+
     state.tab = tab;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
+
+    // Immediately trigger ambient particle morph & stop clock waves on click
+    syncAmbientClockBg();
+
+    const prevPage = $('page-' + prevTab);
+    const nextPage = $('page-' + tab);
+    const tok = ++viewTransToken;
+
+    // Preload data in parallel with brief outgoing glide
     if (tab === 'apps') loadProcesses();
     if (tab === 'settings') renderSettings();
+
+    clearAnim(prevPage);
+    clearAnim(nextPage);
+    if (prevPage) prevPage.classList.add(outCls);
+
+    setTimeout(() => {
+      if (tok !== viewTransToken) return;
+      document.querySelectorAll('.page').forEach(p => {
+        clearAnim(p);
+        p.classList.toggle('active', p.id === 'page-' + tab);
+      });
+      const sa = document.querySelector('.scroll-area');
+      if (sa) sa.scrollTop = 0;
+      playInAnim(nextPage, inCls);
+    }, 120);
+  }
+
+  async function switchRange(nextRange) {
+    if (!nextRange || nextRange === state.range) return;
+    const prevRange = state.range;
+    const wasToday = (state.tab === 'overview' && prevRange === 'today');
+    const willBeToday = (state.tab === 'overview' && nextRange === 'today');
+    const { outCls, inCls } = calcViewMotion(wasToday, willBeToday, rangeOrder(prevRange), rangeOrder(nextRange));
+
+    document.querySelectorAll('#range-seg button').forEach(x => x.classList.toggle('active', x.dataset.range === nextRange));
+    state.range = nextRange;
+    state.selectedDayIdx = -1;
+    if (nextRange !== 'today') {
+      document.querySelectorAll('#chart-mode-seg button').forEach(x => x.classList.toggle('active', x.dataset.mode === state.chartMode));
+    }
+
+    // Immediately stop clock wave emission & start particle scatter/coalesce morph
     syncAmbientClockBg();
+
+    const stage = $('overview-stage');
+    const tok = ++viewTransToken;
+    clearAnim(stage);
+    if (stage) stage.classList.add(outCls);
+
+    const [rep] = await Promise.all([
+      api(`/api/report?range=${encodeURIComponent(nextRange)}`),
+      new Promise(res => setTimeout(res, 120))
+    ]);
+    if (tok !== viewTransToken) return;
+
+    state.report = rep;
+    renderChrome();
+    renderOverview();
+    const sa = document.querySelector('.scroll-area');
+    if (sa) sa.scrollTop = 0;
+    playInAnim(stage, inCls);
   }
 
   function closeModals() {
@@ -1777,6 +1889,10 @@
     let rafId = 0;
     let running = false;
     let mode = 'clock'; // 'clock' | 'field'
+    let initialized = false;
+    let clockMix = 1; // 1 = Today 3-hand clock, 0 = full-bleed field
+    let morphFrom = 1, morphTo = 1, morphStartTs = 0;
+    const MORPH_DUR = 640; // fast-start, damped slow-settle particle scatter/coalesce
     let canvas = null, ctx = null;
     let W = 0, H = 0, dpr = 1;
     let curCxRatio = 0.36;
@@ -1915,19 +2031,15 @@
       if (timeEl.innerHTML !== next) timeEl.innerHTML = next;
     }
 
-    function drawParticleField(t) {
-      const isLight = document.documentElement.dataset.theme === 'light';
-      const baseRgb = isLight ? '48, 76, 128' : '138, 178, 214';
-      const pulseRgb = isLight ? '18, 108, 218' : '116, 206, 242';
-      const minRgb = isLight ? '92, 68, 206' : '168, 152, 246';
-
-      ctx.clearRect(0, 0, W, H);
-      let anyMoving = ptrActive || ptrStrength > 0.02;
+    function drawFieldLayer(t, mix, isLight, baseRgb, pulseRgb, minRgb) {
+      let anyMoving = ptrActive || ptrStrength > 0.02 || mix < 0.995;
+      const spreadScale = 0.94 + 0.06 * mix;
+      const halfW = W * 0.5, halfH = H * 0.5;
 
       for (let i = 0; i < fullFieldPts.length; i++) {
         const p = fullFieldPts[i];
-        const bx = p.u * W;
-        const by = p.v * H;
+        const bx = halfW + (p.u * W - halfW) * spreadScale;
+        const by = halfH + (p.v * H - halfH) * spreadScale;
 
         // Dual calm fluid diffusion waves flowing across the full viewport
         const w1 = Math.sin(p.u * 5.2 + p.v * 2.8 - t * 0.52) * 0.5 + 0.5;
@@ -1946,7 +2058,8 @@
         if (px < -10 || px > W + 10 || py < -10 || py > H + 10) continue;
 
         const baseA = isLight ? p.baseAlpha * 1.75 : p.baseAlpha;
-        const alpha = Math.min(isLight ? 0.80 : 0.68, baseA + crest * (isLight ? 0.34 : 0.32) + repel * 0.08);
+        const alpha = Math.min(isLight ? 0.80 : 0.68, baseA + crest * (isLight ? 0.34 : 0.32) + repel * 0.08) * mix;
+        if (alpha <= 0.004) continue;
         const rad = p.size + (isLight ? 0.16 : 0) + crest * 0.85 + repel * 0.2;
         const rgb = (p.tint === 2)
           ? minRgb
@@ -1960,23 +2073,7 @@
       fieldNeeds60 = anyMoving;
     }
 
-    function drawFrame(ts) {
-      if (!running) return;
-      rafId = requestAnimationFrame(drawFrame);
-      if (document.hidden || !ctx || W < 10 || H < 10) return;
-
-      const t = ts * 0.001;
-      ptrStrength += ((ptrActive ? 1 : 0) - ptrStrength) * (ptrActive ? 0.07 : 0.04);
-
-      if (mode === 'field') {
-        // Silky 60fps while pointer is interacting/settling, 30fps when calm & idle
-        const minGap = fieldNeeds60 ? 14 : 32;
-        if (ts - lastFieldDraw < minGap) return;
-        lastFieldDraw = ts;
-        drawParticleField(t);
-        return;
-      }
-
+    function drawClockLayer(t, mix, isLight, baseRgb, pulseRgb, minRgb) {
       const now = new Date();
       const sec = now.getSeconds();
       const ms = now.getMilliseconds();
@@ -1989,21 +2086,23 @@
       const cx = W * curCxRatio;
       const cy = H * 0.54;
 
-      // Emit 1-second subtle breath & 1-minute strong resonance wave
-      if (lastSec !== -1 && sec !== lastSec) {
-        const isMinPulse = (sec === 0 || (lastMin !== -1 && min !== lastMin));
-        if (isMinPulse) {
-          waves.push({ r: 6, maxR: Math.max(W, H) * 1.15, speed: 300, width: 112, strength: 1.0, isMinute: true, prevT: t });
-          updateDigitalClock(now);
-        } else {
-          waves.push({ r: 16, maxR: R * 2.15, speed: 235, width: 58, strength: 0.36, isMinute: false, prevT: t });
+      // Immediately stop emitting new waves as soon as leaving Today; resume once condensed back in Today
+      if (mode === 'clock' && mix > 0.72) {
+        if (lastSec !== -1 && sec !== lastSec) {
+          const isMinPulse = (sec === 0 || (lastMin !== -1 && min !== lastMin));
+          if (isMinPulse) {
+            waves.push({ r: 6, maxR: Math.max(W, H) * 1.15, speed: 300, width: 112, strength: 1.0, isMinute: true, prevT: t });
+            updateDigitalClock(now);
+          } else {
+            waves.push({ r: 16, maxR: R * 2.15, speed: 235, width: 58, strength: 0.36, isMinute: false, prevT: t });
+          }
+          if (waves.length > 6) waves.shift();
         }
-        if (waves.length > 6) waves.shift();
       }
       lastSec = sec;
       lastMin = min;
 
-      // Advance active waves
+      // Advance active in-flight waves naturally so they fade cleanly instead of snapping
       for (let i = waves.length - 1; i >= 0; i--) {
         const w = waves[i];
         const dt = Math.min(0.05, Math.max(0.001, t - w.prevT));
@@ -2012,13 +2111,7 @@
         if (w.r - w.width > w.maxR) waves.splice(i, 1);
       }
 
-      const isLight = document.documentElement.dataset.theme === 'light';
-      const baseRgb = isLight ? '48, 76, 128' : '138, 178, 214';
-      const pulseRgb = isLight ? '18, 108, 218' : '116, 206, 242';
-      const minRgb = isLight ? '92, 68, 206' : '168, 152, 246';
-
-      ctx.clearRect(0, 0, W, H);
-
+      const scatter = 1 - mix; // 0 = intact clock, 1 = dispersed mist
       const tiltY = 0.74;
       const cosRot = Math.cos(-0.21), sinRot = Math.sin(-0.21);
       function project(lx, ly) {
@@ -2030,7 +2123,7 @@
       for (let wi = 0; wi < waves.length; wi++) {
         const w = waves[wi];
         const prog = w.r / w.maxR;
-        const fade = Math.max(0, 1 - prog);
+        const fade = Math.max(0, 1 - prog) * mix;
         if (fade <= 0.01) continue;
         ctx.save();
         ctx.translate(cx, cy);
@@ -2053,7 +2146,7 @@
           if (dist < w.width) {
             const bell = Math.cos((dist / w.width) * Math.PI * 0.5);
             const progFade = Math.max(0, 1 - w.r / w.maxR);
-            const e = bell * bell * w.strength * (0.35 + 0.65 * progFade);
+            const e = bell * bell * w.strength * (0.35 + 0.65 * progFade) * mix;
             boost += e;
             disp += e * (w.isMinute ? 9.5 : 3.0);
             if (w.isMinute) isMinHit = Math.max(isMinHit, e);
@@ -2067,15 +2160,17 @@
         const drift = Math.sin(t * 0.55 + p.phase) * 5.5 + Math.cos(p.a * p.waveFreq - t * 0.35) * 4.0;
         const baseD = p.rNorm * R + drift;
         const [boost, disp, isMinHit] = evalWave(baseD);
-        const d = baseD + disp;
-        const [nx, ny] = project(Math.cos(p.a) * d, Math.sin(p.a) * d);
+        const d = (baseD + disp) * (1 + scatter * 0.46) + scatter * 34;
+        const ang = p.a + scatter * 0.12;
+        const [nx, ny] = project(Math.cos(ang) * d, Math.sin(ang) * d);
         const repel = stepRepel(p, nx, ny, 18);
         const px = nx + p.ox;
         const py = ny + p.oy;
         if (px < -10 || px > W + 10 || py < -10 || py > H + 10) continue;
 
         const baseA = isLight ? p.baseAlpha * 1.75 : p.baseAlpha;
-        const alpha = Math.min(isLight ? 0.82 : 0.72, baseA + boost * (isLight ? 0.44 : 0.38) + repel * 0.08);
+        const alpha = Math.min(isLight ? 0.82 : 0.72, baseA + boost * (isLight ? 0.44 : 0.38) + repel * 0.08) * mix;
+        if (alpha <= 0.004) continue;
         const rad = p.size + (isLight ? 0.18 : 0) + boost * 1.15 + repel * 0.2;
         ctx.fillStyle = (isMinHit > 0.15 || repel > 0.45)
           ? `rgba(${pulseRgb}, ${alpha.toFixed(3)})`
@@ -2089,13 +2184,15 @@
         const p = ringPts[i];
         const baseD = p.rNorm * R + Math.sin(t * 0.9 + p.phase) * 2.2;
         const [boost, disp, isMinHit] = evalWave(baseD);
-        const d = baseD + disp * 0.75;
-        const [nx, ny] = project(Math.cos(p.a) * d, Math.sin(p.a) * d);
+        const d = (baseD + disp * 0.75) * (1 + scatter * 0.54) + scatter * 28;
+        const ang = p.a - scatter * 0.15;
+        const [nx, ny] = project(Math.cos(ang) * d, Math.sin(ang) * d);
         const repel = stepRepel(p, nx, ny, 12);
         const px = nx + p.ox;
         const py = ny + p.oy;
         const baseA = isLight ? p.baseAlpha * 1.6 : p.baseAlpha;
-        const alpha = Math.min(isLight ? 0.84 : 0.76, baseA + boost * (isLight ? 0.46 : 0.36) + repel * 0.07);
+        const alpha = Math.min(isLight ? 0.84 : 0.76, baseA + boost * (isLight ? 0.46 : 0.36) + repel * 0.07) * mix;
+        if (alpha <= 0.004) continue;
         const rad = p.size + (isLight ? 0.15 : 0) + boost * 0.95 + repel * 0.18;
         ctx.fillStyle = (isMinHit > 0.15 || repel > 0.5)
           ? `rgba(${pulseRgb}, ${alpha.toFixed(3)})`
@@ -2105,55 +2202,115 @@
         ctx.fill();
       }
 
-      const tickEase = Math.min(1, ms / 180);
-      const smoothSec = sec + (1 - Math.pow(1 - tickEase, 3)) * 0.12;
-      const secAngle = ((smoothSec / 60) * Math.PI * 2) - Math.PI / 2;
-      const minAngle = (((min + sec / 60) / 60) * Math.PI * 2) - Math.PI / 2;
-      const hrAngle = ((((hr % 12) + min / 60) / 12) * Math.PI * 2) - Math.PI / 2;
+      const handMix = mix * mix;
+      if (handMix > 0.01) {
+        const tickEase = Math.min(1, ms / 180);
+        const smoothSec = sec + (1 - Math.pow(1 - tickEase, 3)) * 0.12;
+        const secAngle = ((smoothSec / 60) * Math.PI * 2) - Math.PI / 2;
+        const minAngle = (((min + sec / 60) / 60) * Math.PI * 2) - Math.PI / 2;
+        const hrAngle = ((((hr % 12) + min / 60) / 12) * Math.PI * 2) - Math.PI / 2;
 
-      let handSlot = 0;
-      function drawParticleHand(angle, length, count, spread, size, colRgb, alphaBase) {
-        const ca = Math.cos(angle), sa = Math.sin(angle);
-        const perpX = -sa, perpY = ca;
-        for (let i = 0; i < count; i++) {
-          const frac = (i + 1) / count;
-          const dist = 14 + frac * length;
-          const jitter = Math.sin(i * 19.37 + t * 1.4) * spread * (1 - frac * 0.45);
-          const [boost, disp] = evalWave(dist);
-          const d = dist + disp * 0.35;
-          const [nx, ny] = project(ca * d + perpX * jitter, sa * d + perpY * jitter);
-          const sp = handSpring[handSlot++];
-          const repel = stepRepel(sp, nx, ny, 9);
-          const px = nx + sp.ox;
-          const py = ny + sp.oy;
-          const a = Math.min(0.86, alphaBase * (0.45 + 0.55 * frac) + boost * 0.28 + repel * 0.06);
-          ctx.fillStyle = `rgba(${colRgb}, ${a.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(px, py, size * (1.15 - frac * 0.35) + boost * 0.5 + repel * 0.15, 0, Math.PI * 2);
-          ctx.fill();
+        let handSlot = 0;
+        function drawParticleHand(angle, length, count, spread, size, colRgb, alphaBase) {
+          const ca = Math.cos(angle), sa = Math.sin(angle);
+          const perpX = -sa, perpY = ca;
+          for (let i = 0; i < count; i++) {
+            const frac = (i + 1) / count;
+            const dist = 14 + frac * length;
+            const jitter = Math.sin(i * 19.37 + t * 1.4) * (spread + scatter * 22) * (1 - frac * 0.45);
+            const [boost, disp] = evalWave(dist);
+            const d = (dist + disp * 0.35) * (1 + scatter * 0.32);
+            const [nx, ny] = project(ca * d + perpX * jitter, sa * d + perpY * jitter);
+            const sp = handSpring[handSlot++];
+            const repel = stepRepel(sp, nx, ny, 9);
+            const px = nx + sp.ox;
+            const py = ny + sp.oy;
+            const a = Math.min(0.86, alphaBase * (0.45 + 0.55 * frac) + boost * 0.28 + repel * 0.06) * handMix;
+            ctx.fillStyle = `rgba(${colRgb}, ${a.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, size * (1.15 - frac * 0.35) + boost * 0.5 + repel * 0.15, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        drawParticleHand(hrAngle, R * 0.52, 28, 3.2, 1.9, baseRgb, isLight ? 0.56 : 0.42);
+        drawParticleHand(minAngle, R * 0.78, 42, 2.5, 1.65, baseRgb, isLight ? 0.62 : 0.48);
+        drawParticleHand(secAngle, R * 0.94, 46, 1.5, 1.35, minRgb, isLight ? 0.72 : 0.58);
+
+        const breath = Math.max(0, 1 - ms / 750);
+        const tipD = (R * 0.95) * (1 + scatter * 0.32);
+        const [tipX, tipY] = project(Math.cos(secAngle) * tipD, Math.sin(secAngle) * tipD);
+        ctx.fillStyle = `rgba(${pulseRgb}, ${(((isLight ? 0.38 : 0.22) + breath * (isLight ? 0.48 : 0.42)) * handMix).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 2.2 + breath * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawFrame(ts) {
+      if (!running) return;
+      rafId = requestAnimationFrame(drawFrame);
+      if (document.hidden || !ctx || W < 10 || H < 10) return;
+
+      // Advance damped morph between clock (1) and full-bleed field (0)
+      const isMorphing = Math.abs(clockMix - morphTo) > 0.002;
+      if (isMorphing) {
+        const u = Math.min(1, Math.max(0, (ts - morphStartTs) / MORPH_DUR));
+        const eased = 1 - Math.pow(1 - u, 3.6); // fast-start, heavy damped settle
+        clockMix = morphFrom + (morphTo - morphFrom) * eased;
+        if (u >= 1) {
+          clockMix = morphTo;
+          if (clockMix === 0) waves.length = 0;
         }
       }
 
-      drawParticleHand(hrAngle, R * 0.52, 28, 3.2, 1.9, baseRgb, isLight ? 0.56 : 0.42);
-      drawParticleHand(minAngle, R * 0.78, 42, 2.5, 1.65, baseRgb, isLight ? 0.62 : 0.48);
-      drawParticleHand(secAngle, R * 0.94, 46, 1.5, 1.35, minRgb, isLight ? 0.72 : 0.58);
+      const t = ts * 0.001;
+      ptrStrength += ((ptrActive ? 1 : 0) - ptrStrength) * (ptrActive ? 0.07 : 0.04);
 
-      const breath = Math.max(0, 1 - ms / 750);
-      const [tipX, tipY] = project(Math.cos(secAngle) * (R * 0.95), Math.sin(secAngle) * (R * 0.95));
-      ctx.fillStyle = `rgba(${pulseRgb}, ${((isLight ? 0.38 : 0.22) + breath * (isLight ? 0.48 : 0.42)).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 2.2 + breath * 2.2, 0, Math.PI * 2);
-      ctx.fill();
+      const pureField = !isMorphing && clockMix <= 0.004;
+      if (pureField) {
+        const minGap = fieldNeeds60 ? 14 : 32;
+        if (ts - lastFieldDraw < minGap) return;
+        lastFieldDraw = ts;
+      }
+
+      const isLight = document.documentElement.dataset.theme === 'light';
+      const baseRgb = isLight ? '48, 76, 128' : '138, 178, 214';
+      const pulseRgb = isLight ? '18, 108, 218' : '116, 206, 242';
+      const minRgb = isLight ? '92, 68, 206' : '168, 152, 246';
+
+      ctx.clearRect(0, 0, W, H);
+
+      if (clockMix < 0.996) {
+        drawFieldLayer(t, 1 - clockMix, isLight, baseRgb, pulseRgb, minRgb);
+      }
+      if (clockMix > 0.004) {
+        drawClockLayer(t, clockMix, isLight, baseRgb, pulseRgb, minRgb);
+      }
     }
 
     let ro = null;
 
     return {
       setMode(nextMode) {
+        if (!initialized) {
+          initialized = true;
+          mode = nextMode;
+          clockMix = (nextMode === 'clock') ? 1 : 0;
+          morphFrom = morphTo = clockMix;
+          return;
+        }
         if (mode !== nextMode) {
           mode = nextMode;
-          waves.length = 0;
+          morphFrom = clockMix;
+          morphTo = (nextMode === 'clock') ? 1 : 0;
+          morphStartTs = performance.now();
           lastFieldDraw = 0;
+          fieldNeeds60 = true;
+          if (nextMode === 'clock') {
+            lastSec = new Date().getSeconds();
+            lastMin = new Date().getMinutes();
+          }
         }
       },
       start(nextMode) {
@@ -3642,21 +3799,12 @@
   };
 
   document.querySelectorAll('#range-seg button').forEach(b => b.onclick = () => {
-    document.querySelectorAll('#range-seg button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    state.range = b.dataset.range;
-    state.selectedDayIdx = -1;
-    if (b.dataset.range !== 'today') {
-      document.querySelectorAll('#chart-mode-seg button').forEach(x => x.classList.toggle('active', x.dataset.mode === state.chartMode));
-    }
-    loadAll();
+    switchRange(b.dataset.range);
   });
 
   $('week-select').onchange = e => {
     if (!e.target.value) return;
-    document.querySelectorAll('#range-seg button').forEach(x => x.classList.remove('active'));
-    state.range = e.target.value; state.selectedDayIdx = -1;
-    loadAll();
+    switchRange(e.target.value);
   };
 
   document.querySelectorAll('#chart-mode-seg button').forEach(b => b.onclick = () => {
