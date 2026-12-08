@@ -129,6 +129,23 @@ public sealed class ReportEngine
             rangeLabel = $"今日实时 · {today:yyyy-MM-dd}";
             rangeSub = $"单日实时动态重算 · {WdNames[(int)today.DayOfWeek]}";
         }
+        else if (string.Equals(range, "month", StringComparison.OrdinalIgnoreCase)
+              || string.Equals(range, "28d", StringComparison.OrdinalIgnoreCase))
+        {
+            // 4 complete Mon–Sun calendar weeks ending with the current week
+            int diffFromMonday = ((int)today.DayOfWeek + 6) % 7;
+            var thisMonday = today.AddDays(-diffFromMonday);
+            var startMonday = thisMonday.AddDays(-21); // 4 weeks = 28 days
+            var fileMap = allFiles.ToDictionary(f => f.Date, f => f.FilePath);
+            selected = new List<(DateOnly Date, string FilePath)>();
+            for (int i = 0; i < 28; i++)
+            {
+                var d = startMonday.AddDays(i);
+                selected.Add((d, fileMap.GetValueOrDefault(d, "")));
+            }
+            rangeLabel = "近一个月（4 周）";
+            rangeSub = $"{startMonday:yyyy-MM-dd} 至 {startMonday.AddDays(27):yyyy-MM-dd} · 共 4 周";
+        }
         else if (range.StartsWith("week:", StringComparison.OrdinalIgnoreCase))
         {
             var wid = range.Substring(5).Trim();
@@ -161,7 +178,9 @@ public sealed class ReportEngine
 
         foreach (var (dt, fp) in selected)
         {
-            var dayDto = AnalyzeDay(dt, fp, cfg, tagRoleMap, validTagIds);
+            var dayDto = string.IsNullOrEmpty(fp)
+                ? CreateEmptyDay(dt, cfg)
+                : AnalyzeDay(dt, fp, cfg, tagRoleMap, validTagIds);
             days.Add(dayDto);
             foreach (var kv in dayDto.Totals)
             {
@@ -198,6 +217,25 @@ public sealed class ReportEngine
             AvailableWeeks = weeksMap.Keys.Reverse().ToList(),
             WeekOptions = weekOpts,
             ArchivedWeeks = archived
+        };
+    }
+
+    private static DayReportDto CreateEmptyDay(DateOnly dt, AppConfig cfg)
+    {
+        var totals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in cfg.Tags) totals[t.Id] = 0;
+        return new DayReportDto
+        {
+            Day = dt.ToString("yyyy-MM-dd"),
+            Label = dt.ToString("MM-dd"),
+            Wd = WdNames[(int)dt.DayOfWeek],
+            Totals = totals,
+            IdleMinutes = 0,
+            Switches = 0,
+            MaxStreakMinutes = 0,
+            Hourly = new Dictionary<string, Dictionary<string, double>>(),
+            Timeline = new List<TimeSliceDto>(),
+            TopProcs = new List<ProcStatDto>()
         };
     }
 

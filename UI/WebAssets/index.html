@@ -6,64 +6,70 @@
 <title>TimeGrid</title>
 <style>
   :root {
-    --bg: #161618;
-    --sidebar: #1C1C1E;
-    --surface: #242426;
-    --surface-2: #2C2C2E;
-    --surface-hover: #323235;
-    --hairline: rgba(255, 255, 255, 0.08);
-    --hairline-strong: rgba(255, 255, 255, 0.14);
-    --text: #F5F5F7;
-    --text-2: #98989D;
-    --text-3: #636366;
+    --bg: #141519;
+    --sidebar: #1A1B20;
+    --surface: #1E2026;
+    --surface-2: #272932;
+    --surface-hover: #313440;
+    --hairline: rgba(255, 255, 255, 0.07);
+    --hairline-strong: rgba(255, 255, 255, 0.13);
+    --text: #F5F6FA;
+    --text-2: #9699A6;
+    --text-3: #636775;
     --accent: #0A84FF;
     --accent-fg: #FFFFFF;
+    --nav-active-bg: rgba(10, 132, 255, 0.13);
     --danger: #FF453A;
     --success: #30D158;
-    --untagged: #545458;
-    --heat-empty: #2C2C2E;
-    --stage-top: #26272B;
-    --stage-bot: #18191C;
-    --dial-dish-hi: #303136;
-    --dial-dish-lo: #1B1C20;
+    --untagged: #555866;
+    --heat-empty: #262830;
+    --bar-rail: rgba(255, 255, 255, 0.045);
+    --card-shadow: none;
+    --stage-top: transparent;
+    --stage-bot: transparent;
+    --dial-dish-hi: #2B2D35;
+    --dial-dish-lo: #1B1C22;
     --dial-rim-track: rgba(255, 255, 255, 0.055);
     --dial-rim-elapsed: rgba(255, 255, 255, 0.11);
     --dial-hand-hi: #B59EF8;
     --dial-hand-lo: #8E73DF;
-    --dial-pivot-hi: #42434A;
-    --dial-pivot-lo: #232429;
-    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.48);
+    --dial-pivot-hi: #42444E;
+    --dial-pivot-lo: #23252C;
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
     --font: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   }
 
   :root[data-theme="light"] {
-    --bg: #F5F5F7;
-    --sidebar: #EBEBED;
+    --bg: #F6F8FB;
+    --sidebar: #FFFFFF;
     --surface: #FFFFFF;
-    --surface-2: #F2F2F7;
-    --surface-hover: #E5E5EA;
-    --hairline: rgba(0, 0, 0, 0.07);
-    --hairline-strong: rgba(0, 0, 0, 0.13);
-    --text: #1D1D1F;
-    --text-2: #6E6E73;
-    --text-3: #AEAEB2;
+    --surface-2: #F1F4F9;
+    --surface-hover: #E6EBF3;
+    --hairline: rgba(15, 23, 42, 0.065);
+    --hairline-strong: rgba(15, 23, 42, 0.12);
+    --text: #1B2230;
+    --text-2: #647084;
+    --text-3: #9BA5B7;
     --accent: #007AFF;
     --accent-fg: #FFFFFF;
+    --nav-active-bg: #F0F6FF;
     --danger: #FF3B30;
     --success: #34C759;
-    --untagged: #C7C7CC;
-    --heat-empty: #E8E8ED;
-    --stage-top: #FAFAFC;
-    --stage-bot: #ECEEF3;
+    --untagged: #C4CBD8;
+    --heat-empty: #EBF0F6;
+    --bar-rail: rgba(15, 23, 42, 0.042);
+    --card-shadow: 0 6px 24px rgba(15, 23, 42, 0.035);
+    --stage-top: transparent;
+    --stage-bot: transparent;
     --dial-dish-hi: #FFFFFF;
-    --dial-dish-lo: #E3E5EC;
-    --dial-rim-track: rgba(0, 0, 0, 0.055);
-    --dial-rim-elapsed: rgba(0, 0, 0, 0.11);
+    --dial-dish-lo: #E4E8F1;
+    --dial-rim-track: rgba(15, 23, 42, 0.055);
+    --dial-rim-elapsed: rgba(15, 23, 42, 0.11);
     --dial-hand-hi: #9D83F0;
     --dial-hand-lo: #7B5FD6;
     --dial-pivot-hi: #FFFFFF;
-    --dial-pivot-lo: #D4D6DF;
-    --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.14);
+    --dial-pivot-lo: #D4D8E4;
+    --shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.12);
   }
 
   * { box-sizing: border-box; user-select: none; }
@@ -107,7 +113,8 @@
     font-size: 13.5px; font-weight: 500; cursor: pointer; text-align: left;
   }
   .nav-item:hover { background: var(--surface-2); color: var(--text); }
-  .nav-item.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+  .nav-item.active { background: var(--nav-active-bg); color: var(--text); font-weight: 600; }
+  :root[data-theme="light"] .nav-item.active { color: var(--accent); }
   .nav-item svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; flex-shrink: 0; }
   .nav-item.active svg { stroke: var(--accent); }
   .nav-dot {
@@ -162,12 +169,13 @@
   }
   .page-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 
-  /* Surface Cards (No heavy outer border; elevation via luminance) */
+  /* Surface Cards (Borderless tonal layering + soft ambient elevation in light mode) */
   .card {
     background: var(--surface);
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 20px 24px;
     margin-bottom: 18px;
+    box-shadow: var(--card-shadow);
   }
   .card-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -267,14 +275,15 @@
   }
   .heat-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
-  /* Scenic Compact Today Stage: 70/30 <-> 30/70 Split Choreography */
+  /* Scenic Compact Today Stage: Frameless Studio Canvas + 70/30 <-> 30/70 Split Choreography */
   .card.today-stage-card {
-    background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bot) 100%);
-    border-radius: 16px;
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
     padding: 0;
-    height: calc(100vh - 122px);
+    height: calc(100vh - 118px);
     min-height: 540px;
-    max-height: 700px;
+    max-height: 720px;
     margin-bottom: 0;
     display: flex;
     flex-direction: column;
@@ -283,10 +292,9 @@
   }
   .card.today-stage-card .hero-row {
     margin-bottom: 0;
-    padding: 18px 24px 12px;
+    padding: 4px 2px 14px;
     position: relative;
     z-index: 5;
-    border-bottom: 1px solid var(--hairline);
     flex-shrink: 0;
   }
   .clock-hud-right {
@@ -456,15 +464,86 @@
   .card.today-stage-card .cat-summary {
     position: relative;
     z-index: 4;
-    padding: 12px 24px 16px;
-    border-top: 1px solid var(--hairline);
+    padding: 10px 2px 6px;
     justify-content: flex-start;
-    gap: 10px 24px;
+    gap: 10px 26px;
     flex-shrink: 0;
     transition: opacity 0.28s ease;
   }
-  .today-split.apps-expanded ~ .cat-summary {
-    border-top-color: var(--hairline);
+
+  /* 4-Week Calendar Heatmap (近一个月) */
+  .month-wrap { padding: 4px 0 2px; }
+  .month-grid {
+    display: grid;
+    grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    align-items: center;
+  }
+  .month-wd {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--text-3);
+    padding-bottom: 2px;
+  }
+  .month-wk-label {
+    font-size: 11.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+  .month-tile {
+    height: 46px;
+    border-radius: 9px;
+    background: var(--heat-empty);
+    position: relative;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 6px 8px;
+    transition: transform 0.14s ease, box-shadow 0.16s ease, outline-color 0.14s ease;
+  }
+  .month-tile:hover {
+    transform: translateY(-1px);
+    outline: 1.5px solid var(--text-2);
+    outline-offset: -1px;
+  }
+  .month-tile.sel {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+  .month-tile.future { opacity: 0.36; cursor: default; }
+  .month-tile.future:hover { transform: none; outline: none; }
+  .month-tile-date {
+    font-size: 11px;
+    color: var(--text-2);
+    line-height: 1;
+    opacity: 0.85;
+  }
+  .month-tile.hi-ink .month-tile-date,
+  .month-tile.hi-ink .month-tile-val { color: rgba(255,255,255,0.92); }
+  .month-tile-val {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1;
+    align-self: flex-end;
+  }
+  .month-tile-bars {
+    display: flex;
+    gap: 1.5px;
+    height: 4px;
+    border-radius: 99px;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  /* Inline App Sparkline (Vizydrop Visual Table Style) */
+  .app-spark {
+    width: 68px;
+    height: 20px;
+    flex-shrink: 0;
+    display: block;
+    overflow: visible;
   }
 
   /* Right Split Panel: Compact (30%) <-> Detailed (70%) */
@@ -856,6 +935,7 @@
             <div class="seg" id="range-seg">
               <button data-range="today">今天</button>
               <button data-range="7d" class="active">近 7 天</button>
+              <button data-range="month">近一个月</button>
             </div>
             <select id="week-select" aria-label="历史周"><option value="">历史周</option></select>
             <button id="btn-export" class="btn" title="导出离线网页报告">导出</button>
@@ -1242,6 +1322,7 @@
     if (state.selectedDayIdx >= days.length) state.selectedDayIdx = -1;
 
     const isTodayView = state.range === 'today';
+    const isMonthView = state.range === 'month';
     const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
 
@@ -1257,9 +1338,14 @@
     $('apps-card').style.display = isTodayView ? 'none' : 'block';
     $('today-app-dock').style.display = isTodayView ? 'flex' : 'none';
 
-    // Hide 按天/24小时 segmented toggle on "今天" view; show Edvinas-style date & live clock HUD
+    // Update mode toggle labels for month (4 weeks) vs 7d/week
+    const modeBtns = document.querySelectorAll('#chart-mode-seg button');
+    if (modeBtns.length >= 2) {
+      modeBtns[0].textContent = '按天';
+      modeBtns[1].textContent = isMonthView ? '4 周日历' : '24 小时';
+    }
     $('chart-mode-seg').style.display = isTodayView ? 'none' : 'inline-flex';
-    document.querySelectorAll('#chart-mode-seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
+    modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
 
     const clockMeta = $('hero-clock-meta');
     if (isTodayView) {
@@ -1286,6 +1372,8 @@
 
     $('btn-clear-cat').style.display = activeCat ? 'inline-block' : 'none';
 
+    const recordedDays = Math.max(1, days.filter(d => Object.values(d.totals || {}).reduce((a, b) => a + b, 0) > 0).length);
+
     if (activeDay) {
       $('hero-label').innerHTML = activeCat
         ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · ${activeDay.label} ${activeDay.wd}`
@@ -1293,11 +1381,14 @@
       $('hero-val').textContent = fmtDur(displaySumMin);
       $('hero-total').textContent = '';
     } else if (!isTodayView && days.length > 1) {
+      const denomDays = isMonthView ? recordedDays : days.length;
       $('hero-label').innerHTML = activeCat
         ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 日均`
         : '日均使用';
-      $('hero-val').textContent = fmtDur(displaySumMin / days.length);
-      $('hero-total').textContent = `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
+      $('hero-val').textContent = fmtDur(displaySumMin / denomDays);
+      $('hero-total').textContent = isMonthView
+        ? `4 周记录 ${recordedDays} 天 · 累计 ${fmtShort(displaySumMin)}`
+        : `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
     } else {
       $('hero-label').innerHTML = activeCat
         ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 今日`
@@ -1326,6 +1417,12 @@
     // Main chart
     if (isSingleDayClock) {
       renderClockDial(days[0], tags, isTodayView);
+    } else if (isMonthView) {
+      if (state.chartMode === 'daily') {
+        renderDailyBars(days, tags);
+      } else {
+        renderMonthCalendar(days, tags);
+      }
     } else if (state.chartMode === 'hourly') {
       if (activeDay) {
         renderClockDial(activeDay, tags, false);
@@ -1813,9 +1910,104 @@
     };
   }
 
+  function renderMonthCalendar(days, tags) {
+    const tm = tagMap();
+    const selTag = state.filterTagId ? tm[state.filterTagId] : null;
+    const baseCol = selTag ? tagColor(selTag.id) : 'var(--accent)';
+    const nowD = new Date();
+    const todayStr = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+
+    const vals = days.map(d => selTag
+      ? (d.totals[selTag.id] || 0)
+      : Object.values(d.totals || {}).reduce((a, b) => a + b, 0));
+    const maxVal = Math.max(...vals, 60);
+
+    function tileFill(v) {
+      if (!v || v <= 0) return 'var(--heat-empty)';
+      const ratio = v / maxVal;
+      let pct = 22;
+      if (ratio > 0.72) pct = 92;
+      else if (ratio > 0.45) pct = 66;
+      else if (ratio > 0.2) pct = 42;
+      return `color-mix(in srgb, ${baseCol} ${pct}%, var(--heat-empty))`;
+    }
+
+    const wdHeaders = ['周一','周二','周三','周四','周五','周六','周日'];
+    const wkLabels = ['第 1 周', '第 2 周', '第 3 周', '本周'];
+    let html = `<div class="month-wrap"><div class="month-grid"><div></div>`;
+    wdHeaders.forEach(w => { html += `<div class="month-wd">${w}</div>`; });
+
+    for (let w = 0; w < 4; w++) {
+      html += `<div class="month-wk-label">${wkLabels[w]}</div>`;
+      for (let col = 0; col < 7; col++) {
+        const idx = w * 7 + col;
+        const d = days[idx];
+        if (!d) { html += `<div></div>`; continue; }
+        const mins = vals[idx] || 0;
+        const isFuture = d.day > todayStr;
+        const isSel = idx === state.selectedDayIdx;
+        const ratio = mins / maxVal;
+        const hiInk = selTag ? (ratio > 0.52) : false;
+
+        let innerBot = '';
+        if (selTag) {
+          innerBot = mins > 0 ? `<span class="month-tile-val num">${fmtShort(mins)}</span>` : '';
+        } else if (mins > 0) {
+          const segs = tags.filter(t => (d.totals[t.id] || 0) > 0).map(t => {
+            const p = ((d.totals[t.id] || 0) / mins) * 100;
+            return `<span style="width:${p.toFixed(1)}%;background:${tagColor(t.id)}"></span>`;
+          }).join('');
+          innerBot = `<div style="display:flex;flex-direction:column;gap:4px">
+            <span class="month-tile-val num">${(mins / 60).toFixed(1)}h</span>
+            <div class="month-tile-bars">${segs}</div>
+          </div>`;
+        }
+
+        const bg = selTag
+          ? tileFill(mins)
+          : (mins > 0 ? `color-mix(in srgb, var(--accent) ${Math.round(8 + Math.min(1, ratio) * 18)}%, var(--heat-empty))` : 'var(--heat-empty)');
+        const shortDate = d.label.replace(/^0/, '').replace(/-0/, '/').replace('-', '/');
+
+        html += `<div class="month-tile ${isSel ? 'sel' : ''} ${isFuture ? 'future' : ''} ${hiInk ? 'hi-ink' : ''}" data-i="${idx}" style="background:${bg}">
+          <span class="month-tile-date num">${shortDate}</span>
+          ${innerBot}
+        </div>`;
+      }
+    }
+    html += `</div>`;
+
+    if (selTag) {
+      const steps = [0, maxVal * 0.15, maxVal * 0.35, maxVal * 0.62, maxVal * 0.9];
+      html += `<div class="heat-legend"><span>少</span>${steps.map(v => `<span class="heat-swatch" style="background:${tileFill(v)}"></span>`).join('')}<span>多</span></div>`;
+    }
+    html += `</div>`;
+
+    const box = $('main-chart');
+    box.innerHTML = html;
+    box.querySelectorAll('.month-tile:not(.future)').forEach(el => {
+      const idx = Number(el.dataset.i), d = days[idx];
+      el.onmouseenter = e => {
+        const rows = (selTag ? [selTag] : tags)
+          .map(t => [t.name, d.totals[t.id] || 0, tagColor(t.id)])
+          .filter(([, v]) => v > 0);
+        const body = rows.length
+          ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${fmtShort(v)}</span></div>`).join('')
+          : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd}</div>${body}`);
+      };
+      el.onmousemove = moveTT;
+      el.onmouseleave = hideTT;
+      el.onclick = () => {
+        state.selectedDayIdx = state.selectedDayIdx === idx ? -1 : idx;
+        renderOverview();
+      };
+    });
+  }
+
   function renderDailyBars(days, tags) {
-    const W = 740, H = 196, pL = 36, pR = 12, pT = 16, pB = 26;
+    const W = 740, H = 204, pL = 36, pR = 14, pT = 22, pB = 30;
     const cw = W - pL - pR, ch = H - pT - pB;
+    const isDense = days.length > 10;
 
     const dayTotals = days.map(d => {
       if (state.filterTagId) return (d.totals[state.filterTagId] || 0) / 60;
@@ -1824,58 +2016,89 @@
     const rawMax = Math.max(...dayTotals, 0.5);
     const step = rawMax > 10 ? 4 : (rawMax > 4 ? 2 : 1);
     const maxH = Math.max(step * 2, Math.ceil(rawMax / step) * step);
-    const avgH = dayTotals.reduce((a, b) => a + b, 0) / days.length;
-    const sw = cw / days.length, bw = Math.min(34, sw * 0.44);
+    const activeTotals = dayTotals.filter(v => v > 0);
+    const avgH = activeTotals.length ? activeTotals.reduce((a, b) => a + b, 0) / activeTotals.length : 0;
+    const sw = cw / days.length;
+    const bw = isDense ? Math.max(8, sw * 0.56) : Math.min(30, sw * 0.36);
+    const rad = isDense ? 3 : 5;
+    const hasSel = state.selectedDayIdx >= 0;
 
     let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
     for (let hr = 0; hr <= maxH; hr += step) {
       const y = pT + ch - (hr / maxH) * ch;
-      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--hairline)"/>`;
+      const dash = hr === 0 ? '' : 'stroke-dasharray="2 5"';
+      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--hairline)" ${dash}/>`;
       svg += `<text x="${pL - 8}" y="${y + 4}" text-anchor="end" font-size="11.5" fill="var(--text-3)" class="num">${hr}h</text>`;
     }
 
-    // Apple Screen Time daily average dashed reference line
+    // Subtle average dashed reference line
     if (days.length > 1 && avgH > 0.1) {
       const yAvg = pT + ch - (avgH / maxH) * ch;
-      svg += `<line x1="${pL}" y1="${yAvg}" x2="${W - pR}" y2="${yAvg}" stroke="var(--success)" stroke-width="1" stroke-dasharray="4 4" opacity="0.7"/>`;
-      svg += `<text x="${W - pR}" y="${yAvg - 4}" text-anchor="end" font-size="11" fill="var(--success)" opacity="0.85">均值</text>`;
+      svg += `<line x1="${pL}" y1="${yAvg}" x2="${W - pR}" y2="${yAvg}" stroke="var(--success)" stroke-width="1" stroke-dasharray="4 4" opacity="0.62"/>`;
+      svg += `<text x="${W - pR}" y="${yAvg - 4}" text-anchor="end" font-size="10.5" fill="var(--success)" opacity="0.82">均值</text>`;
     }
 
+    const activeTags = state.filterTagId ? tags.filter(t => t.id === state.filterTagId) : tags;
     days.forEach((d, i) => {
       const cx = pL + sw * i + sw / 2, x = cx - bw / 2;
       const isSel = i === state.selectedDayIdx;
-      if (isSel) {
-        svg += `<rect x="${x - 8}" y="${pT - 4}" width="${bw + 16}" height="${ch + 8}" rx="8" fill="var(--surface-2)"/>`;
-      }
-      svg += `<g class="bar-col" data-i="${i}" style="cursor:pointer">`;
+      const dimOp = (hasSel && !isSel) ? '0.32' : '1';
+      svg += `<g class="bar-col" data-i="${i}" style="cursor:pointer;transition:opacity .16s" opacity="${dimOp}">`;
+
+      // Full-height muted capsule rail track (Yuque #27 / Framer Hours Worked pattern)
+      svg += `<rect x="${x}" y="${pT}" width="${bw}" height="${ch}" rx="${rad}" fill="var(--bar-rail)"/>`;
+
       let acc = 0;
-      const activeTags = state.filterTagId ? tags.filter(t => t.id === state.filterTagId) : tags;
       activeTags.forEach(t => {
         const hr = (d.totals[t.id] || 0) / 60;
         if (hr <= 0) return;
         const hPx = (hr / maxH) * ch;
         const y = pT + ch - ((acc + hr) / maxH) * ch;
         acc += hr;
-        svg += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2, hPx - 1)}" rx="3" fill="${tagColor(t.id)}"/>`;
+        svg += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2, hPx - 1)}" rx="${Math.min(rad, 4)}" fill="${tagColor(t.id)}"/>`;
       });
-      svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="12" fill="${isSel ? 'var(--text)' : 'var(--text-2)'}" font-weight="${isSel ? '600' : '400'}" class="num">${d.wd}</text>`;
+
+      // Selected bar floating value pill
+      if (isSel && acc > 0) {
+        const topY = Math.max(12, pT + ch - (acc / maxH) * ch - 8);
+        svg += `<text x="${cx}" y="${topY}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text)" class="num">${fmtShort(acc * 60)}</text>`;
+      }
+
+      // X-axis label (Cuberto subtle active date pill)
+      if (!isDense || i % 7 === 0 || isSel) {
+        const lbl = isDense ? d.label : d.wd;
+        if (isSel) {
+          svg += `<rect x="${cx - 18}" y="${H - 21}" width="36" height="18" rx="9" fill="var(--surface-2)"/>`;
+        }
+        svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11.5" fill="${isSel ? 'var(--text)' : 'var(--text-2)'}" font-weight="${isSel ? '600' : '400'}" class="num">${lbl}</text>`;
+      }
       svg += `</g>`;
     });
     svg += `</svg>`;
 
     const box = $('main-chart');
     box.innerHTML = svg;
-    box.querySelectorAll('.bar-col').forEach(g => {
+    const cols = box.querySelectorAll('.bar-col');
+    cols.forEach(g => {
       const i = Number(g.dataset.i), d = days[i];
       g.onmouseenter = e => {
-        const rows = tags.map(t => [t.name, d.totals[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
-        const body = rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px">
-          <span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span>
-          <span class="num" style="font-weight:600">${fmtShort(v)}</span>
-        </div>`).join('');
+        if (!hasSel) {
+          cols.forEach(o => { o.style.opacity = o === g ? '1' : '0.42'; });
+        }
+        const rows = (state.filterTagId ? activeTags : tags).map(t => [t.name, d.totals[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
+        const body = rows.length
+          ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:16px;margin-top:4px">
+            <span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span>
+            <span class="num" style="font-weight:600">${fmtShort(v)}</span>
+          </div>`).join('')
+          : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
         showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd}</div>${body}`);
       };
-      g.onmousemove = moveTT; g.onmouseleave = hideTT;
+      g.onmousemove = moveTT;
+      g.onmouseleave = () => {
+        hideTT();
+        if (!hasSel) cols.forEach(o => { o.style.opacity = '1'; });
+      };
       g.onclick = () => {
         state.selectedDayIdx = state.selectedDayIdx === i ? -1 : i;
         renderOverview();
@@ -2006,11 +2229,35 @@
     });
   }
 
+  function buildSmoothSpline(pts, baseY) {
+    if (pts.length < 2) return '';
+    // Monotone-clamped cubic Bezier spline (Odastore Market Overview style, never overshoots baseline)
+    let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const t = 0.22;
+      let cp1x = p1.x + (p2.x - p0.x) * t;
+      let cp1y = p1.y + (p2.y - p0.y) * t;
+      let cp2x = p2.x - (p3.x - p1.x) * t;
+      let cp2y = p2.y - (p3.y - p1.y) * t;
+      // Prevent overshooting above peak or below zero baseline
+      const minY = Math.min(p1.y, p2.y), maxY = Math.min(baseY, Math.max(p1.y, p2.y));
+      cp1y = Math.max(minY, Math.min(maxY, cp1y));
+      cp2y = Math.max(minY, Math.min(maxY, cp2y));
+      d += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+    }
+    return d;
+  }
+
   function renderCategoryTrendCard(days, tags, totals) {
     const tm = tagMap();
     const selTag = state.filterTagId ? tm[state.filterTagId] : null;
     const strokeCol = selTag ? tagColor(selTag.id) : 'var(--accent)';
     const allTotalMin = Object.values(totals || {}).reduce((a, b) => a + b, 0);
+    const isDense = days.length > 10;
 
     // Update menu button label & dot
     $('cat-menu-dot').style.background = strokeCol;
@@ -2054,53 +2301,123 @@
     const peakDay = peakIdx >= 0 ? days[peakIdx] : null;
 
     $('focus-peak').textContent = maxMin > 0 && peakDay
-      ? `${selTag ? `共 ${fmtShort(sumMin)} · ` : ''}最高 ${fmtDur(maxMin)} (${peakDay.wd})`
+      ? `${selTag ? `共 ${fmtShort(sumMin)} · ` : ''}最高 ${fmtDur(maxMin)} (${isDense ? peakDay.label : peakDay.wd})`
       : '暂无记录';
 
-    const W = 740, H = 148, pL = 36, pR = 16, pT = 18, pB = 26;
+    const W = 740, H = 162, pL = 36, pR = 18, pT = 26, pB = 26;
     const cw = W - pL - pR, ch = H - pT - pB;
+    const baseY = pT + ch;
     const vals = dailyMins.map(m => m / 60);
     const rawMax = Math.max(...vals, 0.4);
     const maxH = rawMax <= 1 ? 1 : (rawMax <= 2 ? 2 : Math.ceil(rawMax / 2) * 2);
     const sw = cw / days.length;
 
-    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">
+      <defs>
+        <linearGradient id="trendAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="${strokeCol}" stop-opacity="0.26"/>
+          <stop offset="100%" stop-color="${strokeCol}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>`;
+
+    // Odastore minimal grid: clean baseline + quiet top/mid labels without cluttering lines
+    svg += `<line x1="${pL}" y1="${baseY}" x2="${W - pR}" y2="${baseY}" stroke="var(--hairline)"/>`;
     for (const frac of [0, 0.5, 1]) {
       const hr = Math.round(maxH * frac * 10) / 10;
-      const y = pT + ch - frac * ch;
-      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--hairline)"/>`;
-      svg += `<text x="${pL - 8}" y="${y + 4}" text-anchor="end" font-size="11.5" fill="var(--text-3)" class="num">${hr}h</text>`;
+      const y = baseY - frac * ch;
+      svg += `<text x="${pL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--text-3)" class="num">${hr}h</text>`;
     }
 
     const pts = days.map((d, i) => ({
       x: pL + sw * i + sw / 2,
-      y: pT + ch - (vals[i] / maxH) * ch,
+      y: baseY - (vals[i] / maxH) * ch,
       mins: dailyMins[i],
       d
     }));
 
     if (pts.length > 1) {
-      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-      const areaPath = `${linePath} L ${pts[pts.length - 1].x} ${pT + ch} L ${pts[0].x} ${pT + ch} Z`;
-      svg += `<path d="${areaPath}" fill="${strokeCol}" opacity="0.12"/>`;
-      svg += `<path d="${linePath}" fill="none" stroke="${strokeCol}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const linePath = buildSmoothSpline(pts, baseY);
+      const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(2)} ${baseY} L ${pts[0].x.toFixed(2)} ${baseY} Z`;
+      svg += `<path d="${areaPath}" fill="url(#trendAreaGrad)"/>`;
+      svg += `<path d="${linePath}" fill="none" stroke="${strokeCol}" stroke-width="2.2" stroke-linecap="round"/>`;
     }
 
+    // Dynamic Odastore hover crosshair + solid value pill group
+    svg += `<g id="trend-crosshair" style="display:none;pointer-events:none">
+      <line id="tc-line" x1="0" y1="${pT}" x2="0" y2="${baseY}" stroke="${strokeCol}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.7"/>
+      <circle id="tc-dot" cx="0" cy="0" r="5" fill="var(--surface)" stroke="${strokeCol}" stroke-width="2.5"/>
+      <rect id="tc-pill-bg" x="0" y="0" width="54" height="20" rx="10" fill="${strokeCol}"/>
+      <text id="tc-pill-txt" x="0" y="0" text-anchor="middle" font-size="11" font-weight="600" fill="#FFFFFF" class="num"></text>
+    </g>`;
+
     pts.forEach((p, idx) => {
-      svg += `<circle class="f-pt" data-i="${idx}" cx="${p.x}" cy="${p.y}" r="4.2" fill="var(--surface)" stroke="${strokeCol}" stroke-width="2.2" style="cursor:pointer"/>`;
-      svg += `<text x="${p.x}" y="${H - 6}" text-anchor="middle" font-size="12" fill="var(--text-2)">${p.d.wd}</text>`;
+      if (!isDense) {
+        svg += `<circle cx="${p.x.toFixed(2)}" cy="${p.y.toFixed(2)}" r="3.2" fill="var(--surface)" stroke="${strokeCol}" stroke-width="2" opacity="0.85"/>`;
+      }
+      if (!isDense || idx % 7 === 0) {
+        svg += `<text x="${p.x.toFixed(2)}" y="${H - 6}" text-anchor="middle" font-size="11.5" fill="var(--text-2)" class="num">${isDense ? p.d.label : p.d.wd}</text>`;
+      }
+      // Generous invisible hit strip per day for effortless scrubbing
+      svg += `<rect class="f-hit" data-i="${idx}" x="${(pL + sw * idx).toFixed(2)}" y="${pT - 6}" width="${sw.toFixed(2)}" height="${ch + 14}" fill="transparent" style="cursor:pointer"/>`;
     });
     svg += `</svg>`;
 
     const box = $('focus-chart');
     box.innerHTML = svg;
+    const chG = box.querySelector('#trend-crosshair');
+    const tcLine = box.querySelector('#tc-line');
+    const tcDot = box.querySelector('#tc-dot');
+    const tcBg = box.querySelector('#tc-pill-bg');
+    const tcTxt = box.querySelector('#tc-pill-txt');
     const catLabel = selTag ? selTag.name : '总计使用';
-    box.querySelectorAll('.f-pt').forEach(c => {
-      const p = pts[Number(c.dataset.i)];
-      c.onmouseenter = e => showTT(e, `<div style="font-weight:600">${p.d.label} ${p.d.wd}</div>
-        <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${strokeCol};margin-right:6px"></span>${catLabel} <strong style="color:var(--text);margin-left:6px" class="num">${fmtDur(p.mins)}</strong></div>`);
-      c.onmousemove = moveTT; c.onmouseleave = hideTT;
+
+    box.querySelectorAll('.f-hit').forEach(hit => {
+      const p = pts[Number(hit.dataset.i)];
+      hit.onmouseenter = e => {
+        if (chG) {
+          const labelTxt = fmtShort(p.mins);
+          const pillW = Math.max(44, labelTxt.length * 7 + 16);
+          const pillX = Math.max(pL, Math.min(W - pR - pillW, p.x - pillW / 2));
+          const pillY = Math.max(2, p.y - 28);
+          tcLine.setAttribute('x1', p.x.toFixed(2));
+          tcLine.setAttribute('x2', p.x.toFixed(2));
+          tcLine.setAttribute('y1', p.y.toFixed(2));
+          tcDot.setAttribute('cx', p.x.toFixed(2));
+          tcDot.setAttribute('cy', p.y.toFixed(2));
+          tcBg.setAttribute('x', pillX.toFixed(1));
+          tcBg.setAttribute('y', pillY.toFixed(1));
+          tcBg.setAttribute('width', pillW);
+          tcTxt.setAttribute('x', (pillX + pillW / 2).toFixed(1));
+          tcTxt.setAttribute('y', (pillY + 13.5).toFixed(1));
+          tcTxt.textContent = labelTxt;
+          chG.style.display = 'block';
+        }
+        showTT(e, `<div style="font-weight:600">${p.d.label} ${p.d.wd}</div>
+          <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${strokeCol};margin-right:6px"></span>${catLabel} <strong style="color:var(--text);margin-left:6px" class="num">${fmtDur(p.mins)}</strong></div>`);
+      };
+      hit.onmousemove = moveTT;
+      hit.onmouseleave = () => {
+        if (chG) chG.style.display = 'none';
+        hideTT();
+      };
     });
+  }
+
+  function buildSparkSvg(series, color) {
+    const W = 68, H = 20, pad = 2.5;
+    const maxV = Math.max(...series, 1);
+    const n = series.length;
+    if (n < 2) return '';
+    const pts = series.map((v, i) => ({
+      x: pad + (i / (n - 1)) * (W - pad * 2),
+      y: H - pad - (v / maxV) * (H - pad * 2)
+    }));
+    const d = buildSmoothSpline(pts, H - pad);
+    const lastActive = [...pts].reverse().find((_, ri) => series[n - 1 - ri] > 0) || pts[n - 1];
+    return `<svg class="app-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" opacity="0.88"/>
+      <circle cx="${lastActive.x.toFixed(1)}" cy="${lastActive.y.toFixed(1)}" r="2.2" fill="${color}"/>
+    </svg>`;
   }
 
   function renderTopApps(days, activeDay) {
@@ -2109,13 +2426,15 @@
     $('btn-clear-day').style.display = activeDay ? 'inline-block' : 'none';
 
     let rows = [];
+    const showSpark = !activeDay && days.length > 1;
     if (activeDay) {
       rows = activeDay.top_procs || [];
     } else {
       const agg = {};
-      days.forEach(d => (d.top_procs || []).forEach(p => {
-        if (!agg[p.name]) agg[p.name] = { name: p.name, minutes: 0, tag_id: p.tag_id, path: p.path || '' };
+      days.forEach((d, di) => (d.top_procs || []).forEach(p => {
+        if (!agg[p.name]) agg[p.name] = { name: p.name, minutes: 0, tag_id: p.tag_id, path: p.path || '', series: new Array(days.length).fill(0) };
         agg[p.name].minutes += p.minutes;
+        agg[p.name].series[di] += p.minutes;
         if (!agg[p.name].path && p.path) agg[p.name].path = p.path;
       }));
       rows = Object.values(agg).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
@@ -2130,12 +2449,16 @@
     $('top-apps-list').innerHTML = rows.map(r => {
       const col = tagColor(r.tag_id);
       const tname = tm[r.tag_id]?.name || '未分类';
+      const spark = showSpark && r.series ? buildSparkSvg(r.series, col) : '';
       return `<div class="app-row">
         ${appIconHtml(r.name, r.path)}
         <div class="app-row-body">
           <div class="app-row-top">
             <div class="app-name">${cleanAppTitle(r.name)}<span class="app-tag-inline">${tname}</span></div>
-            <div class="app-dur num">${fmtShort(r.minutes)}</div>
+            <div style="display:flex;align-items:center;gap:14px;flex-shrink:0">
+              ${spark}
+              <div class="app-dur num" style="min-width:52px;text-align:right">${fmtShort(r.minutes)}</div>
+            </div>
           </div>
           <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, r.minutes / maxM * 100).toFixed(1)}%;background:${col}"></div></div>
         </div>
@@ -2441,7 +2764,7 @@
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + initTab));
   }
   const initRange = qs.get('range');
-  if (initRange && ['today', '7d'].includes(initRange)) {
+  if (initRange && ['today', '7d', 'month'].includes(initRange)) {
     state.range = initRange;
     document.querySelectorAll('#range-seg button').forEach(x => x.classList.toggle('active', x.dataset.range === initRange));
   }
