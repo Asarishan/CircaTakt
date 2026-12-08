@@ -239,7 +239,7 @@
     overflow: hidden;
   }
 
-  /* Unified Frosted Ambient Canvas Layer (Today: 3-Hand Particle Clock | Other Views: Dijiang Frosted Dot Matrix) */
+  /* Unified Frosted Ambient Canvas Layer (Today: 3-Hand Particle Clock | Other Views: Full-Bleed Frosted Particle Field) */
   .main-ambient-wrap {
     position: absolute;
     inset: 0;
@@ -1284,7 +1284,7 @@
           <div class="set-row">
             <div>
               <div class="set-name">动态磨砂粒子背景</div>
-              <div class="set-hint">今日页呈现随秒呼吸的磨砂三针粒子时钟，其余页面呈现磨砂点阵粒子背景板</div>
+              <div class="set-hint">今日页呈现随秒呼吸的磨砂三针粒子时钟，其余页面呈现同风格满屏磨砂粒子流光</div>
             </div>
             <label class="switch"><input id="set-ambient-bg" type="checkbox" checked /><span class="switch-track"></span></label>
           </div>
@@ -1766,16 +1766,16 @@
 
   // ==================== Unified Frosted Ambient Engine ====================
   // Mode 'clock' (Today): Enlarged Frosted 3-Hand Particle Clock (1s breath, 1m wave)
-  // Mode 'matrix' (Other Views): Endfield Dijiang Architectural Frosted Micro-Dot Matrix
+  // Mode 'field' (Other Views): Full-Bleed Organic Frosted Micro-Particle Field (same visual language, no clock)
   const ambientEngine = (() => {
     let rafId = 0;
     let running = false;
-    let mode = 'clock'; // 'clock' | 'matrix'
+    let mode = 'clock'; // 'clock' | 'field'
     let canvas = null, ctx = null;
     let W = 0, H = 0, dpr = 1;
     let curCxRatio = 0.36;
     let lastSec = -1, lastMin = -1;
-    let lastMatrixDraw = 0;
+    let lastFieldDraw = 0;
     const waves = []; // { r, maxR, speed, width, strength, isMinute }
 
     // Pre-allocated static particle populations (0 GC per frame)
@@ -1807,6 +1807,26 @@
       });
     }
 
+    // Full-bleed low-discrepancy (R2) particle field for non-Today views (organic, zero-grid, full coverage)
+    const fullFieldPts = [];
+    const R2_A1 = 0.7548776662466927;
+    const R2_A2 = 0.5698402909980532;
+    for (let i = 1; i <= 540; i++) {
+      const u = ((0.5 + R2_A1 * i) % 1) * 1.06 - 0.03;
+      const v = ((0.5 + R2_A2 * i) % 1) * 1.06 - 0.03;
+      const tintMod = i % 13;
+      fullFieldPts.push({
+        u, v,
+        phase: (i * 0.917) % (Math.PI * 2),
+        speed: 0.36 + ((i * 29) % 10) * 0.035,
+        ampX: 5.0 + ((i * 17) % 8),
+        ampY: 4.5 + ((i * 23) % 7),
+        size: 0.90 + ((i * 19) % 11) * 0.105,
+        baseAlpha: 0.11 + ((i * 31) % 10) * 0.017,
+        tint: tintMod === 0 ? 2 : (tintMod <= 2 ? 1 : 0) // 0=base, 1=pulse cyan, 2=soft lavender
+      });
+    }
+
     function resize() {
       if (!canvas) return;
       const rect = canvas.parentElement?.getBoundingClientRect();
@@ -1833,48 +1853,40 @@
       if (timeEl.innerHTML !== next) timeEl.innerHTML = next;
     }
 
-    function drawDijiangMatrix(t) {
+    function drawParticleField(t) {
       const isLight = document.documentElement.dataset.theme === 'light';
+      const baseRgb = isLight ? '76, 102, 146' : '138, 178, 214';
+      const pulseRgb = isLight ? '54, 118, 212' : '116, 206, 242';
+      const minRgb = isLight ? '106, 86, 214' : '168, 152, 246';
+
       ctx.clearRect(0, 0, W, H);
 
-      const step = 18;
-      const cols = Math.ceil(W / step) + 1;
-      const rows = Math.ceil(H / step) + 1;
-      const offX = (W - (cols - 1) * step) * 0.5;
-      const offY = (H - (rows - 1) * step) * 0.5;
+      for (let i = 0; i < fullFieldPts.length; i++) {
+        const p = fullFieldPts[i];
+        const bx = p.u * W;
+        const by = p.v * H;
 
-      // Calm Endfield Dijiang frosted dot-matrix palette: cool industrial slate micro-dots + quiet warm-coral/blue anchor nodes
-      const dotRgb = isLight ? '94, 110, 138' : '152, 166, 192';
-      const anchorRgb = isLight ? '194, 96, 82' : '226, 112, 96';
+        // Dual calm fluid diffusion waves flowing across the full viewport
+        const w1 = Math.sin(p.u * 5.2 + p.v * 2.8 - t * 0.52) * 0.5 + 0.5;
+        const w2 = Math.cos(p.u * 3.1 - p.v * 4.6 + t * 0.34) * 0.5 + 0.5;
+        const crest = Math.pow(w1 * 0.62 + w2 * 0.38, 2.2);
 
-      for (let gy = 0; gy < rows; gy++) {
-        const y = offY + gy * step;
-        const ny = y / H;
-        // Soft vertical atmospheric vignette (subtle top/bottom breathing fade)
-        const vFade = 0.55 + 0.45 * Math.sin(ny * Math.PI);
+        const dx = Math.sin(t * p.speed + p.phase) * p.ampX + (w1 - 0.5) * 9.0;
+        const dy = Math.cos(t * (p.speed * 0.85) + p.phase * 1.3) * p.ampY + (w2 - 0.5) * 7.5;
+        const px = bx + dx;
+        const py = by + dy;
+        if (px < -10 || px > W + 10 || py < -10 || py > H + 10) continue;
 
-        for (let gx = 0; gx < cols; gx++) {
-          const x = offX + gx * step;
-          const isAnchor = (gx % 5 === 0 && gy % 5 === 0);
+        const alpha = Math.min(isLight ? 0.52 : 0.62, p.baseAlpha + crest * (isLight ? 0.24 : 0.32));
+        const rad = p.size + crest * 0.85;
+        const rgb = (p.tint === 2)
+          ? minRgb
+          : ((p.tint === 1 || crest > 0.58) ? pulseRgb : baseRgb);
 
-          // Slow calm architectural light drift across the frosted glass panel
-          const wave1 = Math.sin(gx * 0.13 + gy * 0.09 - t * 0.48) * 0.5 + 0.5;
-          const wave2 = Math.cos(gx * 0.06 - gy * 0.12 + t * 0.28) * 0.5 + 0.5;
-          const lum = wave1 * 0.65 + wave2 * 0.35;
-
-          if (isAnchor) {
-            const a = (isLight ? 0.14 : 0.18) + lum * (isLight ? 0.16 : 0.24);
-            ctx.fillStyle = `rgba(${anchorRgb}, ${(a * vFade).toFixed(3)})`;
-            const r = 1.65 + lum * 0.55;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            const a = (isLight ? 0.055 : 0.065) + lum * (isLight ? 0.075 : 0.095);
-            ctx.fillStyle = `rgba(${dotRgb}, ${(a * vFade).toFixed(3)})`;
-            ctx.fillRect(x - 0.85, y - 0.85, 1.7, 1.7);
-          }
-        }
+        ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
@@ -1885,11 +1897,11 @@
 
       const t = ts * 0.001;
 
-      if (mode === 'matrix') {
-        // Gentle 24fps throttle for ultra-calm matrix drift (negligible CPU/GPU)
-        if (ts - lastMatrixDraw < 40) return;
-        lastMatrixDraw = ts;
-        drawDijiangMatrix(t);
+      if (mode === 'field') {
+        // Calm ~30fps throttle for full-bleed frosted particle drift
+        if (ts - lastFieldDraw < 32) return;
+        lastFieldDraw = ts;
+        drawParticleField(t);
         return;
       }
 
@@ -2056,7 +2068,7 @@
         if (mode !== nextMode) {
           mode = nextMode;
           waves.length = 0;
-          lastMatrixDraw = 0;
+          lastFieldDraw = 0;
         }
       },
       start(nextMode) {
@@ -2094,7 +2106,7 @@
       ambientEngine.stop();
       return;
     }
-    const nextMode = (state.tab === 'overview' && state.range === 'today') ? 'clock' : 'matrix';
+    const nextMode = (state.tab === 'overview' && state.range === 'today') ? 'clock' : 'field';
     ambientEngine.start(nextMode);
   }
   document.addEventListener('visibilitychange', () => {
