@@ -18,7 +18,7 @@ namespace TimeGrid.Core;
 /// </summary>
 public sealed class LocalServer : IDisposable
 {
-    private const string AppVersion = "0.3.6";
+    private const string AppVersion = "0.3.7";
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
