@@ -386,9 +386,9 @@
     transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
-  /* When right pane expands to 70%, slide clock left & zoom slightly to frame the pointer area */
+  /* When right pane expands to 70%, keep oblique tilt + macro-zoom left so the pointer dominates the 30% frame */
   .today-split.apps-expanded .dial-motion-carrier {
-    transform: translate3d(-34%, -2%, 0px) scale(1.16);
+    transform: translate3d(-40%, 0%, 0px) scale(1.66);
   }
 
   .dial-tilt-plane {
@@ -887,7 +887,6 @@
           <div id="hero-body">
             <div id="split-left">
               <div id="main-chart"></div>
-              <button id="btn-clock-return" class="clock-return-hint" type="button">‹ 返回表盘</button>
             </div>
             <div id="today-app-dock" class="split-right" style="display:none"></div>
           </div>
@@ -1254,7 +1253,6 @@
     $('split-left').className = isTodayView ? 'split-left' : '';
     $('main-chart').style.flex = isTodayView ? '1' : '';
     $('main-chart').style.height = isTodayView ? '100%' : '';
-    $('btn-clock-return').style.display = isTodayView ? '' : 'none';
     $('cat-ribbon').style.display = isTodayView ? 'none' : 'flex';
     $('apps-card').style.display = isTodayView ? 'none' : 'block';
     $('today-app-dock').style.display = isTodayView ? 'flex' : 'none';
@@ -1384,8 +1382,8 @@
   }
 
   function getPointerFramingDelta(nowDeg) {
-    // Rotate dial via shortest path so pointer points horizontal-right & tilted 30° downward (120° clockwise from 12 o'clock)
-    return ((120 - nowDeg + 540) % 360) - 180;
+    // Target 128° in-plane so under rotateX(44deg) oblique foreshortening, the pointer reads as ~30° downward-right on screen
+    return ((128 - nowDeg + 540) % 360) - 180;
   }
 
   function applyTodaySplitVisuals() {
@@ -1403,7 +1401,7 @@
       plane.classList.remove('lighting-active');
       if (isApps) {
         const delta = getPointerFramingDelta(state.currentNowDeg);
-        plane.style.transform = `rotateX(22deg) rotateY(0deg) rotateZ(${delta.toFixed(2)}deg)`;
+        plane.style.transform = `rotateX(44deg) rotateY(-6deg) rotateZ(${delta.toFixed(2)}deg)`;
       } else {
         plane.style.transform = `rotateX(41deg) rotateY(0deg) rotateZ(-12deg)`;
       }
@@ -1574,7 +1572,7 @@
     const restLy = Math.sin(sunAngle) * 0.42 - 0.35;
 
     const initPlaneTransform = (state.range === 'today' && state.todaySplit === 'apps')
-      ? `rotateX(22deg) rotateY(0deg) rotateZ(${getPointerFramingDelta(nowDeg).toFixed(2)}deg)`
+      ? `rotateX(44deg) rotateY(-6deg) rotateZ(${getPointerFramingDelta(nowDeg).toFixed(2)}deg)`
       : `rotateX(41deg) rotateY(0deg) rotateZ(-12deg)`;
 
     let svg = `<div class="dial-scene"><div class="dial-motion-carrier"><div id="dial-tilt-plane" class="dial-tilt-plane" style="transform:${initPlaneTransform}"><div id="dial-floor-shadow" class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
@@ -2349,16 +2347,12 @@
 
   $('btn-clear-cat').onclick = () => { state.filterTagId = null; renderOverview(); };
 
-  // Clicking left 30% clock stage (or return pill) when apps are expanded glides back to 70/30 clock focus
+  // Clicking left 30% macro clock panel silently glides back to 70/30 clock focus
   $('split-left').onclick = e => {
     if (state.range === 'today' && state.todaySplit === 'apps') {
       e.stopPropagation();
       setTodaySplit('clock');
     }
-  };
-  $('btn-clock-return').onclick = e => {
-    e.stopPropagation();
-    setTodaySplit('clock');
   };
 
   document.querySelectorAll('#range-seg button').forEach(b => b.onclick = () => {
