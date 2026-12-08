@@ -1366,6 +1366,218 @@
     border: 1px solid var(--hairline-strong); border-radius: 99px;
     padding: 7px 16px; font-size: 12.5px; box-shadow: var(--shadow-pop);
   }
+
+  /* ==================== 4th Tab: 报告堆 (Desk Dossier Pile + Pill Calendar Filter + Pure PDF Reader) ==================== */
+  .btn-summary {
+    background: rgba(10, 132, 255, 0.16); color: #5AC8FA;
+    border: 1px solid rgba(10, 132, 255, 0.34);
+  }
+  .btn-summary:hover { background: rgba(10, 132, 255, 0.26); color: #fff; }
+  :root[data-theme="light"] .btn-summary {
+    background: rgba(0, 122, 255, 0.11); color: #007AFF;
+    border-color: rgba(0, 122, 255, 0.28);
+  }
+  :root[data-theme="light"] .btn-summary:hover { background: rgba(0, 122, 255, 0.18); color: #005BBF; }
+
+  .rp-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 16px;
+  }
+  .rp-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  /* Pill-span Mini Calendar Filter Popover (Inspired by reference) */
+  .rp-cal-wrap { position: relative; display: inline-flex; }
+  .rp-cal-pop {
+    position: absolute; left: 0; top: calc(100% + 8px); z-index: 150;
+    width: 288px; padding: 14px 14px 12px;
+    background: rgba(24, 28, 38, 0.90);
+    backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 16px; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
+    display: none; flex-direction: column; gap: 10px;
+    animation: popDrop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  :root[data-theme="light"] .rp-cal-pop {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.10);
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.14);
+  }
+  .rp-cal-pop.open { display: flex; }
+  .rp-cal-head { display: flex; align-items: center; justify-content: space-between; }
+  .rp-cal-month { font-size: 14px; font-weight: 600; color: var(--text); }
+  .rp-cal-nav { display: flex; gap: 4px; }
+  .rp-cal-nav button {
+    width: 26px; height: 26px; border: none; border-radius: 8px;
+    background: transparent; color: var(--text-2); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+  }
+  .rp-cal-nav button:hover { background: var(--surface-hover); color: var(--text); }
+  .rp-cal-wds {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    text-align: center; font-size: 11px; color: var(--text-3);
+    padding-bottom: 6px; border-bottom: 1px solid var(--hairline);
+  }
+  .rp-cal-days {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    row-gap: 5px;
+  }
+  .rp-cal-cell {
+    height: 32px; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 500; color: var(--text);
+    border: none; background: transparent; cursor: pointer; position: relative;
+    transition: background 0.14s, color 0.14s;
+  }
+  .rp-cal-cell.out { color: var(--text-3); opacity: 0.45; }
+  .rp-cal-cell:hover { background: var(--surface-2); border-radius: 99px; }
+  .rp-cal-cell.is-today { outline: 1.5px solid #5AC8FA; outline-offset: -2px; border-radius: 99px; color: #5AC8FA; font-weight: 600; }
+  :root[data-theme="light"] .rp-cal-cell.is-today { outline-color: #007AFF; color: #007AFF; }
+  /* Continuous pill spans for covered report date ranges */
+  .rp-cal-cell.span-mid   { background: rgba(32, 178, 160, 0.34); border-radius: 0; color: var(--text); }
+  .rp-cal-cell.span-start { background: rgba(32, 178, 160, 0.56); border-radius: 99px 0 0 99px; color: #fff; font-weight: 600; }
+  .rp-cal-cell.span-end   { background: rgba(32, 178, 160, 0.56); border-radius: 0 99px 99px 0; color: #fff; font-weight: 600; }
+  .rp-cal-cell.span-one   { background: rgba(242, 92, 84, 0.72); border-radius: 99px; color: #fff; font-weight: 600; }
+  .rp-cal-cell.span-pick  { background: var(--accent) !important; border-radius: 99px !important; color: #fff !important; font-weight: 600; }
+  .rp-cal-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-top: 6px; border-top: 1px solid var(--hairline); font-size: 11px; color: var(--text-2);
+  }
+
+  /* Reports Desk: Grid View <-> Left-Focused + Right-Popout Pure PDF Reader */
+  .reports-desk {
+    display: flex;
+    gap: 16px;
+    align-items: stretch;
+    min-height: calc(100vh - 180px);
+  }
+  .rp-list-col {
+    flex: 1;
+    min-width: 0;
+    transition: flex-basis 0.44s cubic-bezier(0.16, 1, 0.3, 1), width 0.44s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .reports-desk.reader-open .rp-list-col {
+    flex: 0 0 232px;
+    max-height: calc(100vh - 180px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .rp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+    gap: 14px;
+  }
+  .reports-desk.reader-open .rp-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .rp-card {
+    border-radius: 16px;
+    padding: 16px 18px;
+    background: rgba(24, 28, 38, 0.36);
+    backdrop-filter: blur(5px) saturate(135%);
+    -webkit-backdrop-filter: blur(5px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.20);
+    cursor: pointer;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    position: relative;
+  }
+  :root[data-theme="light"] .rp-card {
+    background: rgba(255, 255, 255, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 8px 22px rgba(15, 23, 42, 0.06);
+  }
+  .rp-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.24);
+    background: rgba(28, 33, 46, 0.48);
+  }
+  :root[data-theme="light"] .rp-card:hover { background: rgba(255, 255, 255, 0.68); }
+  .rp-card.active {
+    border-color: rgba(10, 132, 255, 0.58);
+    background: rgba(10, 132, 255, 0.14);
+    transform: none;
+  }
+  .reports-desk.reader-open .rp-card { padding: 12px 13px; gap: 6px; }
+  .rp-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rp-tag {
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px;
+    background: rgba(10, 132, 255, 0.16); color: #5AC8FA;
+  }
+  .rp-tag.t-today { background: rgba(242, 92, 84, 0.18); color: #FF7B73; }
+  .rp-tag.t-7d    { background: rgba(32, 178, 160, 0.20); color: #4FD8C6; }
+  .rp-tag.t-month { background: rgba(255, 159, 10, 0.20); color: #FFB340; }
+  .rp-tag.t-week  { background: rgba(10, 132, 255, 0.18); color: #64B5FF; }
+  :root[data-theme="light"] .rp-tag.t-today { color: #D93025; }
+  :root[data-theme="light"] .rp-tag.t-7d    { color: #0F766E; }
+  :root[data-theme="light"] .rp-tag.t-month { color: #B45309; }
+  :root[data-theme="light"] .rp-tag.t-week  { color: #0062CC; }
+  .rp-badges { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; color: var(--text-3); }
+  .rp-badge {
+    padding: 1px 6px; border-radius: 5px; background: var(--surface-2);
+    border: 1px solid var(--hairline);
+  }
+  .rp-card-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.35; }
+  .reports-desk.reader-open .rp-card-title { font-size: 13px; }
+  .rp-card-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-2); }
+  .rp-card-actions {
+    display: flex; align-items: center; gap: 4px;
+    opacity: 0; transition: opacity 0.15s;
+  }
+  .rp-card:hover .rp-card-actions { opacity: 1; }
+  .rp-mini-btn {
+    border: none; background: var(--surface-2); color: var(--text-2);
+    width: 24px; height: 24px; border-radius: 7px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px;
+  }
+  .rp-mini-btn:hover { background: var(--surface-hover); color: var(--text); }
+  .rp-mini-btn.del:hover { background: rgba(242, 92, 84, 0.22); color: var(--danger); }
+
+  /* Right Popout Pure PDF Reader Window */
+  .rp-reader {
+    flex: 1;
+    min-width: 0;
+    display: none;
+    flex-direction: column;
+    border-radius: 16px;
+    background: rgba(24, 28, 38, 0.42);
+    backdrop-filter: blur(8px) saturate(135%);
+    -webkit-backdrop-filter: blur(8px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.28);
+    overflow: hidden;
+    height: calc(100vh - 178px);
+    min-height: 520px;
+  }
+  :root[data-theme="light"] .rp-reader {
+    background: rgba(255, 255, 255, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.84);
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 12px 32px rgba(15, 23, 42, 0.08);
+  }
+  .reports-desk.reader-open .rp-reader { display: flex; }
+  .rp-reader.in-right  { animation: dayDrawerInRight  460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .rp-reader.out-right { animation: dayDrawerOutRight 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  .rp-reader-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--hairline);
+    flex-shrink: 0;
+  }
+  .rp-reader-title { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rp-reader-btns { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .rp-pdf-frame {
+    flex: 1; width: 100%; height: 100%; border: none; display: block;
+    background: #525659;
+  }
+  .code-box {
+    background: rgba(12, 14, 18, 0.72); border: 1px solid var(--hairline-strong);
+    border-radius: 10px; padding: 12px 14px; font-size: 12px;
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    color: #DCE7F8; overflow-x: auto; white-space: pre; line-height: 1.5;
+    user-select: text;
+  }
+  :root[data-theme="light"] .code-box { background: #F1F4F9; color: #1B2230; }
 </style>
 </head>
 <body>
@@ -1392,6 +1604,12 @@
         <svg viewBox="0 0 24 24"><rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="4" width="4" height="16" rx="1"/></svg>
         <span class="nav-label">使用时间</span>
         <span class="rail-tip">使用时间</span>
+      </button>
+
+      <button class="nav-item" data-tab="reports">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <span class="nav-label">报告堆</span>
+        <span class="rail-tip">报告堆</span>
       </button>
 
       <button class="nav-item" data-tab="apps">
@@ -1460,7 +1678,7 @@
               </button>
               <div id="week-filter-pop" class="week-filter-pop" role="listbox"></div>
             </div>
-            <button id="btn-export" class="btn" title="导出离线网页报告">导出</button>
+            <button id="btn-export" class="btn btn-summary" title="为当前周期生成 PDF + AI Markdown 总结并收入报告堆">总结</button>
           </div>
         </div>
 
@@ -1537,7 +1755,59 @@
         </div>
       </section>
 
-      <!-- ==================== 2. 软件分类 ==================== -->
+      <!-- ==================== 2. 报告堆 ==================== -->
+      <section id="page-reports" class="page">
+        <div class="page-bar">
+          <h1 class="page-title">报告堆</h1>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button id="btn-open-notes-goals" class="btn" type="button">备注与基线</button>
+            <button id="btn-open-mcp" class="btn" type="button">MCP 接入</button>
+            <button id="btn-rp-copy-latest" class="btn btn-summary" type="button">复制 AI 简报</button>
+          </div>
+        </div>
+
+        <div class="rp-toolbar">
+          <div class="rp-filter-bar">
+            <div class="rp-cal-wrap">
+              <button id="rp-cal-btn" class="week-filter-btn" type="button">
+                <span id="rp-cal-label">按日期筛选</span>
+                <svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <div id="rp-cal-pop" class="rp-cal-pop"></div>
+            </div>
+            <div class="seg" id="rp-type-seg">
+              <button data-rtype="all" class="active">全部</button>
+              <button data-rtype="today">今日</button>
+              <button data-rtype="7d">近 7 天</button>
+              <button data-rtype="month">近一月</button>
+              <button data-rtype="week">周报</button>
+            </div>
+            <button id="btn-rp-clear-date" class="hero-clear-btn" style="display:none;margin-left:0">清除日期</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button class="btn" type="button" onclick="openFolder('reports')" title="打开本地报告文件夹">打开目录</button>
+          </div>
+        </div>
+
+        <div id="reports-desk" class="reports-desk">
+          <div class="rp-list-col">
+            <div id="rp-grid" class="rp-grid"></div>
+          </div>
+          <div id="rp-reader" class="rp-reader">
+            <div class="rp-reader-head">
+              <span id="rp-reader-title" class="rp-reader-title">报告阅览</span>
+              <div class="rp-reader-btns">
+                <button id="btn-rp-copy-md" class="btn btn-summary" type="button" style="padding:4px 10px;font-size:12px">复制 AI 简报</button>
+                <button id="btn-rp-open-one" class="btn" type="button" style="padding:4px 10px;font-size:12px">打开文件夹</button>
+                <button id="btn-rp-close" class="day-drawer-close" type="button" title="关闭报告 (Esc)">✕</button>
+              </div>
+            </div>
+            <iframe id="rp-pdf-frame" class="rp-pdf-frame" title="报告 PDF 阅览"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. 软件分类 ==================== -->
       <section id="page-apps" class="page">
         <div class="page-bar">
           <h1 class="page-title">软件分类</h1>
@@ -1597,7 +1867,7 @@
           <div class="set-row">
             <div>
               <div class="set-name">每周一自动保存周报</div>
-              <div class="set-hint">将上周汇总导出为本地离线网页</div>
+              <div class="set-hint">自动归档上周总结到报告堆（含 PDF 与 AI 简报）</div>
             </div>
             <label class="switch"><input id="set-autoarchive" type="checkbox" /><span class="switch-track"></span></label>
           </div>
@@ -1743,6 +2013,66 @@
   </div>
 </div>
 
+<!-- Modal 3: MCP & Agent Connection -->
+<div id="modal-mcp" class="modal-backdrop">
+  <div class="modal" style="max-width:580px">
+    <div class="modal-head">
+      <span class="modal-title">外部 Agent / MCP 直连接口</span>
+      <button class="icon-btn" onclick="closeModals()">✕</button>
+    </div>
+    <div class="caption" style="margin-bottom:12px">
+      TimeGrid 单文件内置只读 stdio MCP 服务，不暴露原始日志与窗口标题，仅提供 4 个预聚合节律工具（<code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）。将其写入 Claude Code、Cursor 或 Antigravity MCP 配置即可直连：
+    </div>
+    <div id="mcp-json-box" class="code-box"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px">
+      <span class="caption">同时每次生成总结都会自动更新 <code>reports/latest.md</code> 供脚本直读</span>
+      <button id="btn-copy-mcp-json" class="btn btn-accent" type="button">复制 MCP 配置</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal 4: Daily Note & Silent Rhythm Goals -->
+<div id="modal-notes-goals" class="modal-backdrop">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-head">
+      <span class="modal-title">每日一句话备注与个人节律基线</span>
+      <button class="icon-btn" onclick="closeModals()">✕</button>
+    </div>
+    <div class="caption" style="margin-bottom:10px">备注用来补足「纯开浏览器查资料 / 外出线下活动」等语境，节律基线仅静默用于生成报告与 AI 复盘对照，绝不在主页弹刺眼红字。</div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <input id="note-day-input" type="text" style="width:116px" class="num" placeholder="YYYY-MM-DD" />
+      <input id="note-text-input" type="text" style="flex:1" placeholder="一句话记录（例如：上午单开浏览器看论文，晚上聚餐）" />
+      <button id="btn-save-note" class="btn btn-accent" type="button">保存备注</button>
+    </div>
+    <div style="border-top:1px solid var(--hairline);padding-top:14px;margin-top:6px">
+      <div style="font-size:13px;font-weight:600;margin-bottom:10px">个人节律基线（留 0 或关闭表示不设限）</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+        <div>
+          <div class="caption" style="margin-bottom:4px">日均专注目标 (h)</div>
+          <input id="goal-focus-h" type="number" min="0" max="16" step="0.5" style="width:100%" class="num" />
+        </div>
+        <div>
+          <div class="caption" style="margin-bottom:4px">娱乐软上限 (h)</div>
+          <input id="goal-play-h" type="number" min="0" max="16" step="0.5" style="width:100%" class="num" />
+        </div>
+        <div>
+          <div class="caption" style="margin-bottom:4px">期望最晚下机</div>
+          <select id="goal-bed-h" style="width:100%">
+            <option value="-1">不设限</option>
+            <option value="22">22:00</option>
+            <option value="23">23:00</option>
+            <option value="24">00:00</option>
+            <option value="25">01:00</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:12px">
+        <button id="btn-save-goals" class="btn btn-accent" type="button">保存基线</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="tooltip"></div>
 <div id="toast"></div>
 
@@ -1764,7 +2094,13 @@
     config: null,
     status: null,
     report: null,
-    processes: []
+    processes: [],
+    reports: [],
+    rpType: 'all',
+    rpDateFilter: null,
+    rpCalYear: new Date().getFullYear(),
+    rpCalMonth: new Date().getMonth(),
+    activeReportId: null
   };
 
   const $ = id => document.getElementById(id);
@@ -1832,7 +2168,7 @@
   }
 
   const ANIM_CLASSES = ['view-out-up','view-out-down','view-out-left','view-out-right','view-in-bottom','view-in-top','view-in-right','view-in-left'];
-  const TAB_ORDER = { overview: 0, apps: 1, settings: 2 };
+  const TAB_ORDER = { overview: 0, reports: 1, apps: 2, settings: 3 };
   function rangeOrder(r) {
     if (r === 'today') return 0;
     if (r === '7d') return 1;
@@ -1879,6 +2215,7 @@
     const tok = ++viewTransToken;
 
     // Preload data in parallel with brief outgoing glide
+    if (tab === 'reports') loadReports();
     if (tab === 'apps') loadProcesses();
     if (tab === 'settings') renderSettings();
 
@@ -1939,6 +2276,8 @@
   function closeModals() {
     $('modal-tags').classList.remove('open');
     $('modal-paths').classList.remove('open');
+    $('modal-mcp')?.classList.remove('open');
+    $('modal-notes-goals')?.classList.remove('open');
   }
   document.querySelectorAll('.modal-backdrop').forEach(bg => {
     bg.addEventListener('click', e => { if (e.target === bg) closeModals(); });
@@ -1960,6 +2299,7 @@
 
     renderChrome();
     renderOverview();
+    if (state.tab === 'reports') await loadReports();
     if (state.tab === 'apps') await loadProcesses();
     if (state.tab === 'settings') renderSettings();
   }
@@ -2100,14 +2440,21 @@
       $('hero-val').textContent = fmtDur(displaySumMin);
       $('hero-total').textContent = '';
     } else if (!isTodayView && days.length > 1) {
-      const denomDays = isMonthView ? recordedDays : days.length;
+      const useCompleted = !!rep.includes_incomplete_today && (rep.completed_days_count || 0) > 0;
+      const denomDays = useCompleted ? rep.completed_days_count : (isMonthView ? recordedDays : days.length);
+      const avgSource = useCompleted ? (rep.completed_tag_totals || totals) : totals;
+      const avgSumMin = activeCat ? (avgSource[activeCat.id] || 0) : Object.values(avgSource).reduce((a, b) => a + b, 0);
       $('hero-label').innerHTML = activeCat
         ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 日均`
         : '日均使用';
-      $('hero-val').textContent = fmtDur(displaySumMin / denomDays);
-      $('hero-total').textContent = isMonthView
-        ? `4 周记录 ${recordedDays} 天 · 累计 ${fmtShort(displaySumMin)}`
-        : `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
+      $('hero-val').textContent = fmtDur(avgSumMin / Math.max(1, denomDays));
+      if (useCompleted) {
+        $('hero-total').textContent = `已完成 ${denomDays} 天均 · 含今日累计 ${fmtShort(displaySumMin)}`;
+      } else {
+        $('hero-total').textContent = isMonthView
+          ? `4 周记录 ${recordedDays} 天 · 累计 ${fmtShort(displaySumMin)}`
+          : `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
+      }
     } else {
       $('hero-label').innerHTML = activeCat
         ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 今日`
@@ -4404,12 +4751,365 @@
     await api('/api/pause', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: !state.status?.paused }) });
     await loadAll();
   };
+  // ==================== 4th Tab: 报告堆 (Desk Dossier Pile + Pill Calendar + Pure PDF Reader) ====================
+  function reportTypeKey(range) {
+    if (!range) return '7d';
+    if (range === 'today') return 'today';
+    if (range === 'month' || range === '28d') return 'month';
+    if (range.startsWith('week:')) return 'week';
+    return '7d';
+  }
+  function reportTypeLabel(k) {
+    return ({ today: '今日', '7d': '近 7 天', month: '近一月', week: '周报' })[k] || '总结';
+  }
+  function parseReportSpan(r) {
+    // Extract [startYmd, endYmd] from subtitle or created_at
+    const m = (r.subtitle || '').match(/(\d{4}-\d{2}-\d{2})\s*至\s*(\d{4}-\d{2}-\d{2})/);
+    if (m) return [m[1], m[2]];
+    const single = (r.subtitle || r.created_at || r.id || '').match(/(\d{4}-\d{2}-\d{2})/);
+    if (single) return [single[1], single[1]];
+    return ['', ''];
+  }
+
+  async function loadReports(openId) {
+    try {
+      state.reports = await api('/api/reports');
+    } catch {
+      state.reports = [];
+    }
+    if (openId) {
+      state.activeReportId = openId;
+      state._animateRpReaderIn = true;
+    } else if (state.activeReportId && !state.reports.some(r => r.id === state.activeReportId)) {
+      state.activeReportId = null;
+    }
+    renderReportsDesk();
+    renderReportsCalendar();
+  }
+
+  function renderReportsCalendar() {
+    const pop = $('rp-cal-pop');
+    if (!pop) return;
+    const y = state.rpCalYear, m = state.rpCalMonth;
+    const first = new Date(y, m, 1);
+    const startWd = (first.getDay() + 6) % 7; // Mon=0..Sun=6
+    const daysInMon = new Date(y, m + 1, 0).getDate();
+    const prevDays = new Date(y, m, 0).getDate();
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    // Build covered date classification from all reports (continuous teal pills for ranges, coral circle for single-day)
+    const spanClass = {};
+    state.reports.forEach(r => {
+      const [s, e] = parseReportSpan(r);
+      if (!s || !e) return;
+      if (s === e) {
+        if (!spanClass[s]) spanClass[s] = 'span-one';
+      } else {
+        const sd = new Date(s + 'T00:00:00'), ed = new Date(e + 'T00:00:00');
+        for (let dt = new Date(sd); dt <= ed; dt.setDate(dt.getDate() + 1)) {
+          const ds = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+          if (ds === s) spanClass[ds] = 'span-start';
+          else if (ds === e) spanClass[ds] = 'span-end';
+          else if (!spanClass[ds] || spanClass[ds] === 'span-one') spanClass[ds] = 'span-mid';
+        }
+      }
+    });
+
+    const cells = [];
+    for (let i = startWd - 1; i >= 0; i--) {
+      const pd = new Date(y, m - 1, prevDays - i);
+      const ds = `${pd.getFullYear()}-${String(pd.getMonth() + 1).padStart(2, '0')}-${String(pd.getDate()).padStart(2, '0')}`;
+      cells.push({ d: prevDays - i, ds, out: true });
+    }
+    for (let d = 1; d <= daysInMon; d++) {
+      const ds = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      cells.push({ d, ds, out: false });
+    }
+    let nextD = 1;
+    while (cells.length % 7 !== 0) {
+      const nd = new Date(y, m + 1, nextD);
+      const ds = `${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, '0')}-${String(nd.getDate()).padStart(2, '0')}`;
+      cells.push({ d: nextD++, ds, out: true });
+    }
+
+    const monNames = ['1 月','2 月','3 月','4 月','5 月','6 月','7 月','8 月','9 月','10 月','11 月','12 月'];
+    pop.innerHTML = `
+      <div class="rp-cal-head">
+        <span class="rp-cal-month num">${y} 年 ${monNames[m]}</span>
+        <div class="rp-cal-nav">
+          <button type="button" id="rp-cal-prev" title="上个月">‹</button>
+          <button type="button" id="rp-cal-next" title="下个月">›</button>
+        </div>
+      </div>
+      <div class="rp-cal-wds"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+      <div class="rp-cal-days">${cells.map(c => {
+        const cls = [
+          'rp-cal-cell num',
+          c.out ? 'out' : '',
+          c.ds === todayStr ? 'is-today' : '',
+          spanClass[c.ds] || '',
+          state.rpDateFilter === c.ds ? 'span-pick' : ''
+        ].filter(Boolean).join(' ');
+        return `<button type="button" class="${cls}" data-ds="${c.ds}">${c.d}</button>`;
+      }).join('')}</div>
+      <div class="rp-cal-foot">
+        <span>青色条为周期报告 · 红色点为单日报告</span>
+        ${state.rpDateFilter ? '<button type="button" id="rp-cal-reset" class="btn-text" style="padding:2px 4px">清除</button>' : ''}
+      </div>`;
+
+    $('rp-cal-prev').onclick = e => {
+      e.stopPropagation();
+      state.rpCalMonth--;
+      if (state.rpCalMonth < 0) { state.rpCalMonth = 11; state.rpCalYear--; }
+      renderReportsCalendar();
+    };
+    $('rp-cal-next').onclick = e => {
+      e.stopPropagation();
+      state.rpCalMonth++;
+      if (state.rpCalMonth > 11) { state.rpCalMonth = 0; state.rpCalYear++; }
+      renderReportsCalendar();
+    };
+    const resetBtn = $('rp-cal-reset');
+    if (resetBtn) {
+      resetBtn.onclick = e => {
+        e.stopPropagation();
+        state.rpDateFilter = null;
+        pop.classList.remove('open');
+        renderReportsDesk();
+        renderReportsCalendar();
+      };
+    }
+    pop.querySelectorAll('.rp-cal-cell').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        const ds = btn.dataset.ds;
+        state.rpDateFilter = state.rpDateFilter === ds ? null : ds;
+        pop.classList.remove('open');
+        renderReportsDesk();
+        renderReportsCalendar();
+      };
+    });
+  }
+
+  function renderReportsDesk() {
+    const desk = $('reports-desk');
+    const grid = $('rp-grid');
+    const reader = $('rp-reader');
+    const calBtn = $('rp-cal-btn');
+    const calLbl = $('rp-cal-label');
+    const clearDateBtn = $('btn-rp-clear-date');
+    if (!desk || !grid) return;
+
+    if (calLbl) calLbl.textContent = state.rpDateFilter ? `日期 · ${state.rpDateFilter}` : '按日期筛选';
+    if (calBtn) calBtn.classList.toggle('has-week', !!state.rpDateFilter);
+    if (clearDateBtn) clearDateBtn.style.display = state.rpDateFilter ? 'inline-block' : 'none';
+
+    const filtered = state.reports.filter(r => {
+      if (state.rpType !== 'all' && reportTypeKey(r.range) !== state.rpType) return false;
+      if (state.rpDateFilter) {
+        const [s, e] = parseReportSpan(r);
+        const createdDay = (r.created_at || '').slice(0, 10);
+        const inSpan = s && e && state.rpDateFilter >= s && state.rpDateFilter <= e;
+        if (!inSpan && createdDay !== state.rpDateFilter) return false;
+      }
+      return true;
+    });
+
+    const isOpen = !!state.activeReportId;
+    desk.classList.toggle('reader-open', isOpen);
+
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;padding:38px 20px">
+        <div style="font-size:15px;font-weight:600;margin-bottom:6px">${state.reports.length ? '当前筛选条件下暂无报告' : '报告堆还是空的'}</div>
+        <div class="caption" style="margin-bottom:16px">在「使用时间」页点击右上角「总结」，或直接在这里生成一份带 PDF 排版与 AI 简报的总结文件夹。</div>
+        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-summary" type="button" onclick="generateSummaryAndOpen('today')">生成今日总结</button>
+          <button class="btn btn-summary" type="button" onclick="generateSummaryAndOpen('7d')">生成近 7 天总结</button>
+          <button class="btn btn-summary" type="button" onclick="generateSummaryAndOpen('month')">生成近一月总结</button>
+        </div>
+      </div>`;
+    } else {
+      grid.innerHTML = filtered.map(r => {
+        const tk = reportTypeKey(r.range);
+        const act = r.id === state.activeReportId ? 'active' : '';
+        return `<div class="rp-card ${act}" data-id="${r.id}">
+          <div class="rp-card-top">
+            <span class="rp-tag t-${tk}">${reportTypeLabel(tk)}</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <div class="rp-badges">
+                ${r.has_pdf ? '<span class="rp-badge">PDF</span>' : ''}
+                ${r.has_md ? '<span class="rp-badge">MD</span>' : ''}
+              </div>
+              <div class="rp-card-actions">
+                <button class="rp-mini-btn rp-open-dir" data-id="${r.id}" title="打开所在文件夹">↗</button>
+                <button class="rp-mini-btn del rp-del" data-id="${r.id}" title="删除这份报告">✕</button>
+              </div>
+            </div>
+          </div>
+          <div class="rp-card-title">${r.title || r.id}</div>
+          <div class="rp-card-meta num">
+            <span>日均 ${fmtShort(r.daily_avg_minutes)} · 累计 ${fmtShort(r.total_minutes)}</span>
+            <span>${(r.created_at || '').slice(5)}</span>
+          </div>
+        </div>`;
+      }).join('');
+
+      grid.querySelectorAll('.rp-card').forEach(el => {
+        el.onclick = () => {
+          const id = el.dataset.id;
+          if (state.activeReportId === id) closeReportPdf();
+          else openReportPdf(id, !isOpen);
+        };
+      });
+      grid.querySelectorAll('.rp-open-dir').forEach(btn => {
+        btn.onclick = async e => {
+          e.stopPropagation();
+          await api(`/api/reports/${encodeURIComponent(btn.dataset.id)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        };
+      });
+      grid.querySelectorAll('.rp-del').forEach(btn => {
+        btn.onclick = async e => {
+          e.stopPropagation();
+          const id = btn.dataset.id;
+          await api(`/api/reports/${encodeURIComponent(id)}`, { method: 'DELETE' });
+          if (state.activeReportId === id) state.activeReportId = null;
+          toast('已删除该报告文件夹');
+          await loadReports();
+        };
+      });
+    }
+
+    if (isOpen && reader) {
+      const cur = state.reports.find(r => r.id === state.activeReportId);
+      $('rp-reader-title').textContent = cur ? cur.title : state.activeReportId;
+      const frame = $('rp-pdf-frame');
+      const targetSrc = `/api/reports/${encodeURIComponent(state.activeReportId)}/pdf#toolbar=1&navpanes=0&view=FitH`;
+      if (frame && frame.dataset.loadedId !== state.activeReportId) {
+        frame.dataset.loadedId = state.activeReportId;
+        frame.src = targetSrc;
+      }
+      if (state._animateRpReaderIn) {
+        state._animateRpReaderIn = false;
+        reader.classList.remove('in-right', 'out-right');
+        void reader.offsetWidth;
+        reader.classList.add('in-right');
+        reader.addEventListener('animationend', () => reader.classList.remove('in-right'), { once: true });
+      }
+    } else if (reader) {
+      const frame = $('rp-pdf-frame');
+      if (frame) { frame.dataset.loadedId = ''; frame.src = 'about:blank'; }
+    }
+  }
+
+  function openReportPdf(id, animateIn) {
+    state.activeReportId = id;
+    state._animateRpReaderIn = !!animateIn;
+    renderReportsDesk();
+  }
+
+  function closeReportPdf() {
+    if (!state.activeReportId) return;
+    const reader = $('rp-reader');
+    if (reader && $('reports-desk')?.classList.contains('reader-open')) {
+      reader.classList.remove('in-right');
+      reader.classList.add('out-right');
+      setTimeout(() => {
+        reader.classList.remove('out-right');
+        state.activeReportId = null;
+        renderReportsDesk();
+      }, 195);
+    } else {
+      state.activeReportId = null;
+      renderReportsDesk();
+    }
+  }
+
+  async function copyTextSafe(txt, okMsg) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      toast(okMsg);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      toast(okMsg);
+    }
+  }
+
+  async function generateSummaryAndOpen(range) {
+    const btn = $('btn-export');
+    const prevTxt = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '生成中...'; }
+    try {
+      const res = await api('/api/reports/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ range })
+      });
+      if (!res.ok || !res.report) {
+        toast(res.error || '当前周期暂无可总结数据');
+        return;
+      }
+      toast(res.report.has_pdf ? '已生成 PDF 与 AI 简报并收入报告堆' : '已生成总结并收入报告堆');
+      state.activeReportId = res.report.id;
+      state._animateRpReaderIn = true;
+      if (state.tab !== 'reports') {
+        switchTab('reports');
+        setTimeout(() => loadReports(res.report.id), 140);
+      } else {
+        await loadReports(res.report.id);
+      }
+    } catch {
+      toast('生成总结失败');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prevTxt || '总结'; }
+    }
+  }
+
+  function openMcpModal() {
+    const exe = (state.status?.exe_path || 'TimeGrid.exe').replace(/\\/g, '\\\\');
+    const cfgJson = JSON.stringify({
+      mcpServers: {
+        timegrid: {
+          command: state.status?.exe_path || 'TimeGrid.exe',
+          args: ['--mcp']
+        }
+      }
+    }, null, 2);
+    $('mcp-json-box').textContent = cfgJson;
+    $('btn-copy-mcp-json').onclick = () => copyTextSafe(cfgJson, '已复制 MCP 配置 JSON');
+    $('modal-mcp').classList.add('open');
+  }
+
+  async function openNotesGoalsModal() {
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    $('note-day-input').value = todayStr;
+    try {
+      const notes = await api('/api/notes');
+      const cur = (notes || []).find(n => n.day === todayStr);
+      $('note-text-input').value = cur ? cur.text : '';
+    } catch { $('note-text-input').value = ''; }
+
+    const g = state.config?.rhythm_goals || {};
+    $('goal-focus-h').value = g.daily_focus_hours || 0;
+    $('goal-play-h').value = g.daily_play_cap_hours || 0;
+    $('goal-bed-h').value = String(typeof g.target_bedtime_hour === 'number' ? g.target_bedtime_hour : -1);
+    $('modal-notes-goals').classList.add('open');
+  }
+
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && (e.key === 'b' || e.key === 'B' || e.key === '\\')) {
       e.preventDefault();
       setSidebarCollapsed(!$('sidebar').classList.contains('collapsed'));
-    } else if (e.key === 'Escape' && state.selectedDayIdx >= 0) {
-      closeDayFocus();
+    } else if (e.key === 'Escape') {
+      const anyModal = document.querySelector('.modal-backdrop.open');
+      if (anyModal) closeModals();
+      else if (state.tab === 'reports' && state.activeReportId) closeReportPdf();
+      else if (state.selectedDayIdx >= 0) closeDayFocus();
     }
   });
 
@@ -4435,7 +5135,64 @@
     const wp = $('week-filter-pop');
     if (wp) wp.classList.remove('open');
     $('week-filter-btn')?.setAttribute('aria-expanded', 'false');
+    const rcp = $('rp-cal-pop');
+    if (rcp) rcp.classList.remove('open');
   });
+
+  $('rp-cal-btn').onclick = e => {
+    e.stopPropagation();
+    renderReportsCalendar();
+    $('rp-cal-pop').classList.toggle('open');
+  };
+  $('btn-rp-clear-date').onclick = () => {
+    state.rpDateFilter = null;
+    renderReportsDesk();
+    renderReportsCalendar();
+  };
+  document.querySelectorAll('#rp-type-seg button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#rp-type-seg button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state.rpType = b.dataset.rtype;
+    renderReportsDesk();
+  });
+  $('btn-rp-close').onclick = () => closeReportPdf();
+  $('btn-rp-open-one').onclick = async () => {
+    if (!state.activeReportId) return;
+    await api(`/api/reports/${encodeURIComponent(state.activeReportId)}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  };
+  $('btn-rp-copy-md').onclick = async () => {
+    if (!state.activeReportId) return;
+    try {
+      const r = await fetch(`/api/reports/${encodeURIComponent(state.activeReportId)}/md`);
+      if (r.ok) { await copyTextSafe(await r.text(), '已复制该报告 AI 简报 (.md)'); return; }
+    } catch {}
+    toast('未找到简报文件');
+  };
+  $('btn-rp-copy-latest').onclick = async () => {
+    try {
+      const r = await fetch(`/api/ai-brief?range=${encodeURIComponent(state.range === 'today' ? '7d' : state.range)}&format=md`);
+      if (r.ok) { await copyTextSafe(await r.text(), '已复制高压缩 AI 节律简报（零窗口标题）'); return; }
+    } catch {}
+    toast('生成简报失败');
+  };
+  $('btn-open-mcp').onclick = () => openMcpModal();
+  $('btn-open-notes-goals').onclick = () => openNotesGoalsModal();
+  $('btn-save-note').onclick = async () => {
+    const day = $('note-day-input').value.trim();
+    const text = $('note-text-input').value.trim();
+    await api('/api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ day, text }) });
+    toast('已保存当日备注');
+  };
+  $('btn-save-goals').onclick = async () => {
+    await savePatch({
+      rhythm_goals: {
+        daily_focus_hours: Math.max(0, Number($('goal-focus-h').value) || 0),
+        daily_play_cap_hours: Math.max(0, Number($('goal-play-h').value) || 0),
+        target_bedtime_hour: Number($('goal-bed-h').value)
+      }
+    }, '已静默保存个人节律基线');
+    closeModals();
+  };
 
   $('btn-clear-cat').onclick = () => { state.filterTagId = null; renderOverview(); };
 
@@ -4464,10 +5221,7 @@
   });
 
   $('btn-clear-day').onclick = () => closeDayFocus();
-  $('btn-export').onclick = async () => {
-    const res = await api('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ range: state.range }) });
-    toast(res.path ? '已导出离线报告' : '暂无可导出数据');
-  };
+  $('btn-export').onclick = () => generateSummaryAndOpen(state.range);
 
   $('rec-toggle').onchange = async e => {
     await api('/api/pause', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: !e.target.checked }) });
@@ -4555,7 +5309,7 @@
 
   const qs = new URLSearchParams(location.search);
   const initTab = qs.get('tab');
-  if (initTab && ['overview', 'apps', 'settings'].includes(initTab)) {
+  if (initTab && ['overview', 'reports', 'apps', 'settings'].includes(initTab)) {
     state.tab = initTab;
     document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === initTab));
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + initTab));

@@ -44,6 +44,7 @@ public sealed class MainWindow : Form
     private readonly ConfigStore _store;
     private readonly LocalServer _server;
     private readonly WebView2 _webView;
+    private CoreWebView2Environment? _webViewEnv;
     private bool _allowRealClose;
 
     public event Action? RequestExit;
@@ -128,8 +129,8 @@ public sealed class MainWindow : Form
         {
             var userDataFolder = Path.Combine(_store.DefaultDataDir, ".webview2");
             Directory.CreateDirectory(userDataFolder);
-            var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
-            await _webView.EnsureCoreWebView2Async(env);
+            _webViewEnv = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            await _webView.EnsureCoreWebView2Async(_webViewEnv);
 
             var settings = _webView.CoreWebView2.Settings;
             settings.AreDefaultContextMenusEnabled = false;
@@ -217,6 +218,88 @@ public sealed class MainWindow : Form
             type = "windowState",
             maximized = isMax
         }));
+    }
+
+    /// <summary>
+    /// 使用共享 WebView2 内核在屏幕外无闪烁将打印页渲染为矢量 PDF（零第三方依赖）。
+    /// </summary>
+    public Task<bool> RenderUrlToPdfAsync(string url, string pdfPath)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (IsDisposed || !IsHandleCreated)
+        {
+            tcs.TrySetResult(false);
+            return tcs.Task;
+        }
+
+        BeginInvoke(async () =>
+        {
+            WebView2? offscreen = null;
+            try
+            {
+                if (IsDisposed) { tcs.TrySetResult(false); return; }
+                var dir = Path.GetDirectoryName(pdfPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+                if (_webViewEnv == null)
+                {
+                    var userDataFolder = Path.Combine(_store.DefaultDataDir, ".webview2");
+                    Directory.CreateDirectory(userDataFolder);
+                    _webViewEnv = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+                }
+
+                offscreen = new WebView2
+                {
+                    Location = new Point(-3200, -3200),
+                    Size = new Size(920, 1280),
+                    TabStop = false
+                };
+                Controls.Add(offscreen);
+                await offscreen.EnsureCoreWebView2Async(_webViewEnv);
+
+                var navTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnNav(object? s, CoreWebView2NavigationCompletedEventArgs e)
+                {
+                    navTcs.TrySetResult(e.IsSuccess);
+                }
+                offscreen.CoreWebView2.NavigationCompleted += OnNav;
+                offscreen.CoreWebView2.Navigate(url);
+
+                var completed = await Task.WhenAny(navTcs.Task, Task.Delay(10000));
+                offscreen.CoreWebView2.NavigationCompleted -= OnNav;
+                if (completed != navTcs.Task || !navTcs.Task.Result)
+                {
+                    tcs.TrySetResult(false);
+                    return;
+                }
+
+                await Task.Delay(80); // 确保字体与 SVG 排版稳定
+                var ps = _webViewEnv.CreatePrintSettings();
+                ps.ShouldPrintBackgrounds = true;
+                ps.ShouldPrintHeaderAndFooter = false;
+                ps.MarginTop = 0.25;
+                ps.MarginBottom = 0.25;
+                ps.MarginLeft = 0.25;
+                ps.MarginRight = 0.25;
+
+                bool ok = await offscreen.CoreWebView2.PrintToPdfAsync(pdfPath, ps);
+                tcs.TrySetResult(ok && File.Exists(pdfPath));
+            }
+            catch
+            {
+                tcs.TrySetResult(false);
+            }
+            finally
+            {
+                if (offscreen != null)
+                {
+                    try { Controls.Remove(offscreen); } catch { }
+                    try { offscreen.Dispose(); } catch { }
+                }
+            }
+        });
+
+        return tcs.Task;
     }
 
     public string? PickFolderDialog(string initialDir)

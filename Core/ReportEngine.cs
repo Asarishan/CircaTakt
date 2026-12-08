@@ -73,7 +73,9 @@ public sealed class ReportEngine
         var list = new List<string>();
         foreach (var dir in Directory.GetDirectories(_store.ReportsDir))
         {
-            if (File.Exists(Path.Combine(dir, "weekly_report.html")))
+            if (File.Exists(Path.Combine(dir, "brief.md"))
+                || File.Exists(Path.Combine(dir, "report.pdf"))
+                || File.Exists(Path.Combine(dir, "weekly_report.html")))
             {
                 list.Add(Path.GetFileName(dir));
             }
@@ -206,6 +208,33 @@ public sealed class ReportEngine
             };
         }).ToList();
 
+        var todayStr = today.ToString("yyyy-MM-dd");
+        bool includesIncompleteToday = days.Count > 1 && days.Any(d => d.Day == todayStr);
+        var todayDay = days.FirstOrDefault(d => d.Day == todayStr);
+        double todayMins = todayDay != null ? Math.Round(todayDay.Totals.Values.Sum(), 1) : 0;
+
+        var completedRecorded = days.Where(d =>
+        {
+            double s = d.Totals.Values.Sum();
+            if (s <= 0) return false;
+            return !includesIncompleteToday || d.Day != todayStr;
+        }).ToList();
+
+        var completedTotals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in cfg.Tags) completedTotals[t.Id] = 0;
+        if (completedRecorded.Count > 0)
+        {
+            foreach (var d in completedRecorded)
+            {
+                foreach (var kv in d.Totals)
+                    completedTotals[kv.Key] = Math.Round(completedTotals.GetValueOrDefault(kv.Key) + kv.Value, 1);
+            }
+        }
+        else
+        {
+            foreach (var kv in totalByTag) completedTotals[kv.Key] = kv.Value;
+        }
+
         return new DashboardReportDto
         {
             RangeLabel = rangeLabel,
@@ -216,7 +245,11 @@ public sealed class ReportEngine
             UntaggedTop = untagged.Take(6).ToList(),
             AvailableWeeks = weeksMap.Keys.Reverse().ToList(),
             WeekOptions = weekOpts,
-            ArchivedWeeks = archived
+            ArchivedWeeks = archived,
+            CompletedDaysCount = completedRecorded.Count > 0 ? completedRecorded.Count : Math.Max(1, days.Count(d => d.Totals.Values.Sum() > 0)),
+            CompletedTagTotals = completedTotals,
+            IncludesIncompleteToday = includesIncompleteToday,
+            TodayMinutes = todayMins
         };
     }
 
@@ -532,12 +565,25 @@ public sealed class ReportEngine
     }
 
     /// <summary>
-    /// 扫描所有已完整结束的 ISO 自然周（周次 < 当前周），自动归档离线 HTML + summary.json。
+    /// 按单日获取精确分析结果（供 MCP get_day_slices 与简报引擎复用）。
     /// </summary>
+    public DayReportDto? BuildSingleDay(string dayStr)
+    {
+        if (!DateOnly.TryParseExact(dayStr, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+            return null;
+        var cfg = _store.Snapshot();
+        var fp = Path.Combine(_store.LogsDir, $"activity_{dt:yyyy-MM-dd}.jsonl");
+        if (!File.Exists(fp)) return CreateEmptyDay(dt, cfg);
+        var tagRoleMap = cfg.Tags.ToDictionary(t => t.Id, t => t.Role, StringComparer.OrdinalIgnoreCase);
+        var validTagIds = new HashSet<string>(cfg.Tags.Select(t => t.Id), StringComparer.OrdinalIgnoreCase);
+        return AnalyzeDay(dt, fp, cfg, tagRoleMap, validTagIds);
+    }
+
     public List<string> AutoArchiveCompletedWeeks(bool force = false)
     {
         var curWeekId = GetIsoWeekId(DateOnly.FromDateTime(DateTime.Now));
         var created = new List<string>();
+        var archive = new ReportArchiveService(_store, this);
 
         foreach (var kv in GroupByIsoWeek())
         {
@@ -546,13 +592,12 @@ public sealed class ReportEngine
                 continue;
 
             var outDir = Path.Combine(_store.ReportsDir, wid);
-            var htmlPath = Path.Combine(outDir, "weekly_report.html");
-            if (File.Exists(htmlPath) && !force)
+            if (File.Exists(Path.Combine(outDir, "brief.md")) && !force)
                 continue;
 
-            var saved = ExportStandaloneHtml($"week:{wid}", outDir);
-            if (!string.IsNullOrEmpty(saved))
-                created.Add(saved);
+            var item = archive.CreateReportFolder($"week:{wid}", fixedFolderId: wid);
+            if (item != null)
+                created.Add(item.FolderPath);
         }
         return created;
     }

@@ -1,42 +1,76 @@
-# TimeGrid · 时刻构图
+# TimeGrid
 
-纯本地、零联网、零窗口标题采集的**结构主义风格** Windows 轻量时间记录小程序。
+> **Windows 零内容隐私个人时间遥测与 AI 节律底座**  
+> Zero-Title Personal Telemetry & AI Rhythm Base for Windows
 
-## 核心特点
+TimeGrid 是一款面向**个人理智复盘**的纯本地桌面时间分析工具。从操作系统 API 调用层彻底拒绝采集窗口标题、URL、截屏与按键——因此你的周期复盘简报**无需任何事后脱敏**，即可安全、直接地交由 Claude / Gemini / Cursor / Claude Code 等 AI 助手进行深度作息与专注诊断。
 
-- **绿色免安装**：单 `.exe` 直接双击运行，数据自动保存在同级 `data/` 目录，删文件夹即彻底卸载。
-- **采集与标签彻底解耦**：底层日志仅记录客观事实（进程名、路径、并行上下文），不写死分类；随时修改进程标签，历史图表立刻回溯重算。
-- **空白标签 / 自动预设自由切换**：
-  - 默认内置常见软件预设（VS Code、Office、Steam、微信、QQ 等），朋友零配置开箱即用；
-  - 也可在「偏好设置」关闭预设，所有进程保持空白「未标记」，完全由用户手动指定标签或新建自定义标签。
-- **极简托盘 + 独立设置界面**：托盘仅留入口与暂停/退出；主界面通过 Edge `--app` 无地址栏独立窗口打开，所有图表、标签管理、偏好设置一目了然。
-- **自然周自动归档**：每周一或跨零点自动在 `data/reports/YYYY-Www/` 下生成纯离线 `weekly_report.html` 与 `summary.json`。
+> 明确边界：TimeGrid 仅用于个人自我复盘，**绝不做员工考勤监控、隐蔽进程或后台静默联网**。
 
-## 目录结构
+---
 
-```text
-TimeGrid/
-├── Program.cs                  # 单实例锁与启动入口
-├── Models/Models.cs            # 原始事实事件、标签、规则与报表 DTO
-├── Core/
-│   ├── Win32Interop.cs         # 纯 Win32 进程与空闲采集（零标题读取）
-│   ├── ConfigStore.cs          # 便携配置存储、常见软件预设、注册表开机自启
-│   ├── ActivityTracker.cs      # 后台采样与自动自然周归档触发器
-│   ├── RuleEngine.cs           # 路径规则 > 手动指定 > 可选预设 > 空白未标记
-│   ├── ReportEngine.cs         # 实时重算引擎 + 离线结构主义 HTML 导出
-│   └── LocalServer.cs          # 纯 127.0.0.1 本地 HTTP 服务与 REST API
-├── UI/
-│   ├── TrayAppContext.cs       # 代码绘制包豪斯几何托盘图标 + 独立窗口唤起
-│   └── WebAssets/index.html    # 嵌入 exe 的单文件结构主义 UI（零 CDN）
-└── build_portable.ps1          # 一键打包绿色单文件版
+## 核心特性
+
+### 1. 源头零内容隐私（可 10 分钟审计的采集层）
+`Core/Win32Interop.cs` 仅调用以下 6 项只读 Win32 / .NET 接口，**自始至终未引入 `GetWindowText`、键盘钩子或任何屏幕截图 API**：
+- `GetForegroundWindow` / `EnumWindows` / `GetWindowTextLength`（仅用长度过滤无标题幽灵窗体，不读字符）
+- `QueryFullProcessImageName`（仅记录进程名与可执行路径）
+- `GetLastInputInfo`（空闲挂机判定）
+- `Process.GetProcesses`（可选的后台伴随软件会话开关监控，默认关闭）
+
+### 2. 并行可见窗口上下文裁决 & 事件溯源重算
+- 无需安装脆弱的浏览器插件：当你在编辑器写代码的同时开浏览器查文档，系统自动结合同屏可见窗口与冲突优先级动态裁决归属；
+- 底层只追加不可变 `logs/activity_YYYY-MM-DD.jsonl`（跨午夜 `00:00` 自动切分），支持按安装路径拆分同名程序，任何分类或规则调整瞬间回溯重算全周期图表；
+- 多日统计（`近 7 天` / `近一个月`）自动区分「已完成自然日日均」与「今日实时进度」，避免凌晨开机拉低均值。
+
+### 3. 冷静克制的原生 Win11 桌面体验
+- **极致轻量化**：`.NET 8` + 原生无边框 Win11 圆角窗体 + 内嵌单文件 WebView2（无外部 CDN），关闭窗口收进托盘时主动销毁 WebView2 渲染进程；
+- **今日表盘 & 单日聚焦滑窗**：纯平哑光倾斜 24 小时表盘（实时交互模拟光照 + 00:00 顺时针染色扫过 + 40/60 指针半盘特写），多日视图点击任意一天支持单柱/单行聚焦与弹性滑出时钟详情窗；
+- **统一磨砂粒子与空间转场**：今日页为随秒呼吸的磨砂三针粒子时钟，其余页面平滑散开为满屏磨砂微粒流光（支持轻柔鼠标推开与阻尼归位），全站高通透轻磨砂玻璃卡片。
+
+### 4. 「报告堆」双格式交付（人类看 PDF，AI 读 Markdown / MCP）
+点击「使用时间」右上角 **「总结」**，自动在 `data/reports/<folder>/` 生成独立报告文件夹：
+- **`report.pdf`**：通过内置 WebView2 离屏矢量排版生成编辑部风格 PDF，在 **「报告堆」** 标签页中点击卡片直接左侧聚焦 + 右侧纯净 PDF 阅览（配顶部月历胶囊日期筛选器）；
+- **`brief.md` & `meta.json`**：同目录同步产出 `500–900 Tokens` 高压缩零标题 AI 简报（含熬夜漂移、五时段热区、180s 防抖有效切窗、最长连续专注块、环比变化、个人一句话备注与静默节律基线对照），并自动刷新 `data/reports/latest.md` 供本地脚本直读。
+
+---
+
+## 3 行配置直连 AI Agent（内置只读 `stdio` MCP）
+
+单文件 `TimeGrid.exe` 直接内置只读 MCP 服务端（免编译、不启界面、不抢托盘单实例锁、绝不暴露原始 JSONL 流水），将以下配置添加到 **Claude Code / Cursor / Claude Desktop / Antigravity** 即可：
+
+```json
+{
+  "mcpServers": {
+    "timegrid": {
+      "command": "C:\\Path\\To\\TimeGrid.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
 ```
 
-## 运行与打包
+内置 4 个只读预聚合工具：
+- `get_rhythm_brief(range, exclude_incomplete_today?, format?)` — 获取高压缩零标题节律简报
+- `get_day_slices(date, format?)` — 获取指定日期 5 分钟级分类时间切片
+- `get_app_breakdown(range, tag_id?, top_n?)` — 获取高频软件排行与后台伴随会话
+- `get_rhythm_goals_gap(range)` — 对照静默个人节律基线与每日备注
+
+---
+
+## 本地构建
+
+环境要求：Windows 10/11 + [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（运行时依赖系统内置 Edge WebView2 Runtime）。
 
 ```powershell
-# 开发直接运行
-dotnet run
-
-# 一键打包绿色单文件（输出 dist\portable-lite\TimeGrid.exe）
-.\build_portable.ps1
+# 构建单文件便携版（需本机已装 .NET 8 Desktop Runtime）
+dotnet publish -c Release -r win-x64 --self-contained false `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None `
+  -o dist/portable-lite
 ```
+
+> Linux 用户（Wayland / X11：Hyprland / Sway / Niri / KDE / GNOME / X11）可使用仓库中的纯 Python 3 零依赖版 `TimeGrid-Linux`。
+
+## 设计规范
+
+界面美学、交互红线与版本演进记录详见 [DESIGN.md](DESIGN.md)。

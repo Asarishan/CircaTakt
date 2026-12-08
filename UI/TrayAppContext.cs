@@ -152,6 +152,7 @@ public sealed class TrayAppContext : ApplicationContext
         _uiDispatcher.CreateControl();
 
         server.FolderPickerHandler = PickFolderSafe;
+        server.RenderPdfHandler = RenderPdfSafeAsync;
 
         _menuRenderer = new FluentMenuRenderer { IsDark = _store.Snapshot().Theme != "light" };
         _menu = new ContextMenuStrip
@@ -243,6 +244,13 @@ public sealed class TrayAppContext : ApplicationContext
                 selected = dlg.SelectedPath;
         });
         return selected;
+    }
+
+    private Task<bool> RenderPdfSafeAsync(string url, string pdfPath)
+    {
+        if (_exiting || _mainWindow == null || _mainWindow.IsDisposed)
+            return Task.FromResult(false);
+        return _mainWindow.RenderUrlToPdfAsync(url, pdfPath);
     }
 
     private static ToolStripMenuItem CreateMenuItem(string text, string tag, EventHandler onClick)

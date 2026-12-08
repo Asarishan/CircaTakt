@@ -279,17 +279,21 @@ public sealed class ActivityTracker : IDisposable
 
     private void WriteBgSession(string procKey, DateTimeOffset startTs, DateTimeOffset endTs, bool checkpoint)
     {
-        int dur = (int)Math.Round((endTs - startTs).TotalSeconds);
-        if (dur < 5) return;
-        WriteEvent(new FactEvent
+        if (endTs <= startTs) return;
+        foreach (var (segStart, segEnd, isFinal) in SplitByMidnight(startTs, endTs))
         {
-            Type = "app_session",
-            Start = startTs.ToString("yyyy-MM-ddTHH:mm:sszzz"),
-            End = endTs.ToString("yyyy-MM-ddTHH:mm:sszzz"),
-            DurationSec = dur,
-            Process = procKey,
-            Checkpoint = checkpoint ? true : null
-        }, startTs);
+            int dur = (int)Math.Round((segEnd - segStart).TotalSeconds);
+            if (dur < 5) continue;
+            WriteEvent(new FactEvent
+            {
+                Type = "app_session",
+                Start = segStart.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+                End = segEnd.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+                DurationSec = dur,
+                Process = procKey,
+                Checkpoint = (!isFinal || checkpoint) ? true : null
+            }, segStart);
+        }
     }
 
     private void FlushCurrentSpan(DateTimeOffset now, bool checkpoint, int minSec = 1)
@@ -297,22 +301,46 @@ public sealed class ActivityTracker : IDisposable
         if (!_currentStart.HasValue || string.IsNullOrEmpty(_currentProcess))
             return;
 
-        int dur = (int)Math.Round((now - _currentStart.Value).TotalSeconds);
-        if (dur < minSec) return;
+        int totalDur = (int)Math.Round((now - _currentStart.Value).TotalSeconds);
+        if (totalDur < minSec) return;
 
-        var ev = new FactEvent
+        foreach (var (segStart, segEnd, isFinal) in SplitByMidnight(_currentStart.Value, now))
         {
-            Type = "focus_span",
-            Start = _currentStart.Value.ToString("yyyy-MM-ddTHH:mm:sszzz"),
-            End = now.ToString("yyyy-MM-ddTHH:mm:sszzz"),
-            DurationSec = dur,
-            Process = _currentProcess,
-            Path = _currentPath,
-            Parallel = _currentParallel.Count > 0 ? _currentParallel : null,
-            Checkpoint = checkpoint ? true : null
-        };
+            int dur = (int)Math.Round((segEnd - segStart).TotalSeconds);
+            if (dur < 1) continue;
+            var ev = new FactEvent
+            {
+                Type = "focus_span",
+                Start = segStart.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+                End = segEnd.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+                DurationSec = dur,
+                Process = _currentProcess,
+                Path = _currentPath,
+                Parallel = _currentParallel.Count > 0 ? _currentParallel : null,
+                Checkpoint = (!isFinal || checkpoint) ? true : null
+            };
+            WriteEvent(ev, segStart);
+        }
+    }
 
-        WriteEvent(ev, _currentStart.Value);
+    /// <summary>
+    /// 若事件跨越本地 00:00 零点，自动按自然日切分落盘，避免跨午夜时长折损或落入错误日期文件。
+    /// </summary>
+    private static List<(DateTimeOffset Start, DateTimeOffset End, bool IsFinal)> SplitByMidnight(DateTimeOffset startTs, DateTimeOffset endTs)
+    {
+        var list = new List<(DateTimeOffset, DateTimeOffset, bool)>();
+        var cur = startTs;
+        int guard = 0;
+        while (cur.Date < endTs.Date && guard++ < 7)
+        {
+            var nextDayLocal = DateTime.SpecifyKind(cur.Date.AddDays(1), DateTimeKind.Local);
+            var midnight = new DateTimeOffset(nextDayLocal);
+            if (midnight <= cur) break;
+            list.Add((cur, midnight, false));
+            cur = midnight;
+        }
+        list.Add((cur, endTs, true));
+        return list;
     }
 
     private void WriteEvent(FactEvent ev, DateTimeOffset ts)

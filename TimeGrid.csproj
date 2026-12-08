@@ -7,8 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TimeGrid</AssemblyName>
     <RootNamespace>TimeGrid</RootNamespace>
-    <Version>0.2.0</Version>
-    <Description>TimeGrid - 纯本地 Windows 11 风格个人时间记录小程序</Description>
+    <Version>0.4.0</Version>
+    <Description>TimeGrid - Windows 零内容隐私个人时间遥测与 AI 节律底座</Description>
   </PropertyGroup>
 
   <ItemGroup>

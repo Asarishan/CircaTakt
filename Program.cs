@@ -10,6 +10,17 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        bool isMcp = args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase));
+        if (isMcp)
+        {
+            // 纯只读 stdio MCP 模式：不启 GUI、不抢单实例锁、免编译单文件直连外部 Agent
+            var mcpStore = new ConfigStore();
+            var mcpReports = new ReportEngine(mcpStore);
+            var mcpArchive = new ReportArchiveService(mcpStore, mcpReports);
+            new McpStdioServer(mcpStore, mcpReports, mcpArchive).Run();
+            return;
+        }
+
         bool startMinimized = args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
         bool headless = args.Any(a => string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase));
         int? preferredPort = null;

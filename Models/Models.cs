@@ -144,6 +144,12 @@ public sealed class AppConfig
     [JsonPropertyName("theme")]
     public string Theme { get; set; } = "dark"; // dark | light
 
+    /// <summary>
+    /// 可选：个人节律基线（静默提供给复盘报告与 MCP 对照计划与实际，不在主界面弹刺眼红字）
+    /// </summary>
+    [JsonPropertyName("rhythm_goals")]
+    public RhythmGoals RhythmGoals { get; set; } = new();
+
     [JsonPropertyName("tags")]
     public List<TagDef> Tags { get; set; } = new();
 
@@ -326,4 +332,202 @@ public sealed class DashboardReportDto
 
     [JsonPropertyName("archived_weeks")]
     public List<string> ArchivedWeeks { get; set; } = new();
+
+    [JsonPropertyName("completed_days_count")]
+    public int CompletedDaysCount { get; set; }
+
+    [JsonPropertyName("completed_tag_totals")]
+    public Dictionary<string, double> CompletedTagTotals { get; set; } = new();
+
+    [JsonPropertyName("includes_incomplete_today")]
+    public bool IncludesIncompleteToday { get; set; }
+
+    [JsonPropertyName("today_minutes")]
+    public double TodayMinutes { get; set; }
+}
+
+public sealed class RhythmGoals
+{
+    [JsonPropertyName("daily_focus_hours")]
+    public double DailyFocusHours { get; set; } = 0;
+
+    [JsonPropertyName("daily_play_cap_hours")]
+    public double DailyPlayCapHours { get; set; } = 0;
+
+    [JsonPropertyName("target_bedtime_hour")]
+    public int TargetBedtimeHour { get; set; } = -1; // -1 = unset, 22..26 (24=00:00, 25=01:00)
+}
+
+public sealed class DailyNoteItem
+{
+    [JsonPropertyName("day")]
+    public string Day { get; set; } = "";
+
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = "";
+
+    [JsonPropertyName("updated_at")]
+    public string UpdatedAt { get; set; } = "";
+}
+
+public sealed class PeriodRhythmDto
+{
+    [JsonPropertyName("slot")]
+    public string Slot { get; set; } = "";
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    [JsonPropertyName("minutes")]
+    public double Minutes { get; set; }
+
+    [JsonPropertyName("dominant_tag")]
+    public string DominantTag { get; set; } = "";
+
+    [JsonPropertyName("dominant_color")]
+    public string DominantColor { get; set; } = "";
+}
+
+public sealed class CategoryBriefDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("color")]
+    public string Color { get; set; } = "";
+
+    [JsonPropertyName("role")]
+    public string Role { get; set; } = "other";
+
+    [JsonPropertyName("minutes")]
+    public double Minutes { get; set; }
+
+    [JsonPropertyName("daily_avg_minutes")]
+    public double DailyAvgMinutes { get; set; }
+
+    [JsonPropertyName("share_pct")]
+    public double SharePct { get; set; }
+}
+
+public sealed class AiBriefDto
+{
+    [JsonPropertyName("range")]
+    public string Range { get; set; } = "";
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = "";
+
+    [JsonPropertyName("subtitle")]
+    public string Subtitle { get; set; } = "";
+
+    [JsonPropertyName("period_start")]
+    public string PeriodStart { get; set; } = "";
+
+    [JsonPropertyName("period_end")]
+    public string PeriodEnd { get; set; } = "";
+
+    [JsonPropertyName("generated_at")]
+    public string GeneratedAt { get; set; } = "";
+
+    [JsonPropertyName("completed_days")]
+    public int CompletedDays { get; set; }
+
+    [JsonPropertyName("includes_incomplete_today")]
+    public bool IncludesIncompleteToday { get; set; }
+
+    [JsonPropertyName("today_live_minutes")]
+    public double TodayLiveMinutes { get; set; }
+
+    [JsonPropertyName("total_minutes")]
+    public double TotalMinutes { get; set; }
+
+    [JsonPropertyName("daily_avg_minutes")]
+    public double DailyAvgMinutes { get; set; }
+
+    [JsonPropertyName("prev_daily_avg_minutes")]
+    public double PrevDailyAvgMinutes { get; set; }
+
+    [JsonPropertyName("avg_delta_pct")]
+    public double? AvgDeltaPct { get; set; }
+
+    [JsonPropertyName("total_switches")]
+    public int TotalSwitches { get; set; }
+
+    [JsonPropertyName("avg_daily_switches")]
+    public double AvgDailySwitches { get; set; }
+
+    [JsonPropertyName("max_focus_streak_minutes")]
+    public double MaxFocusStreakMinutes { get; set; }
+
+    [JsonPropertyName("late_night_minutes")]
+    public double LateNightMinutes { get; set; }
+
+    [JsonPropertyName("typical_start")]
+    public string TypicalStart { get; set; } = "";
+
+    [JsonPropertyName("typical_end")]
+    public string TypicalEnd { get; set; } = "";
+
+    [JsonPropertyName("five_periods")]
+    public List<PeriodRhythmDto> FivePeriods { get; set; } = new();
+
+    [JsonPropertyName("categories")]
+    public List<CategoryBriefDto> Categories { get; set; } = new();
+
+    [JsonPropertyName("top_apps")]
+    public List<ProcStatDto> TopApps { get; set; } = new();
+
+    [JsonPropertyName("bg_sessions")]
+    public List<BgSessionStatDto> BgSessions { get; set; } = new();
+
+    [JsonPropertyName("notes")]
+    public List<DailyNoteItem> Notes { get; set; } = new();
+
+    [JsonPropertyName("goals")]
+    public RhythmGoals Goals { get; set; } = new();
+
+    [JsonPropertyName("goals_summary")]
+    public List<string> GoalsSummary { get; set; } = new();
+
+    [JsonPropertyName("markdown")]
+    public string Markdown { get; set; } = "";
+}
+
+public sealed class ReportFolderItem
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = "";
+
+    [JsonPropertyName("subtitle")]
+    public string Subtitle { get; set; } = "";
+
+    [JsonPropertyName("range")]
+    public string Range { get; set; } = "";
+
+    [JsonPropertyName("created_at")]
+    public string CreatedAt { get; set; } = "";
+
+    [JsonPropertyName("total_minutes")]
+    public double TotalMinutes { get; set; }
+
+    [JsonPropertyName("daily_avg_minutes")]
+    public double DailyAvgMinutes { get; set; }
+
+    [JsonPropertyName("completed_days")]
+    public int CompletedDays { get; set; }
+
+    [JsonPropertyName("has_pdf")]
+    public bool HasPdf { get; set; }
+
+    [JsonPropertyName("has_md")]
+    public bool HasMd { get; set; }
+
+    [JsonPropertyName("folder_path")]
+    public string FolderPath { get; set; } = "";
 }

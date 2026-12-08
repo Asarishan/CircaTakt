@@ -18,7 +18,7 @@ namespace TimeGrid.Core;
 /// </summary>
 public sealed class LocalServer : IDisposable
 {
-    private const string AppVersion = "0.3.12";
+    private const string AppVersion = "0.4.0";
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -29,6 +29,7 @@ public sealed class LocalServer : IDisposable
     private readonly ConfigStore _store;
     private readonly ActivityTracker _tracker;
     private readonly ReportEngine _reports;
+    private readonly ReportArchiveService _archive;
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly byte[] _indexHtmlBytes;
@@ -36,6 +37,7 @@ public sealed class LocalServer : IDisposable
     private Task? _loopTask;
 
     public Func<string, string?>? FolderPickerHandler { get; set; }
+    public Func<string, string, Task<bool>>? RenderPdfHandler { get; set; }
     public int Port { get; private set; }
     public string BaseUrl => $"http://127.0.0.1:{Port}/";
 
@@ -44,6 +46,7 @@ public sealed class LocalServer : IDisposable
         _store = store;
         _tracker = tracker;
         _reports = reports;
+        _archive = new ReportArchiveService(store, reports);
         _indexHtmlBytes = LoadEmbeddedIndexHtml();
     }
 
@@ -151,6 +154,7 @@ public sealed class LocalServer : IDisposable
                     default_data_dir = _store.DefaultDataDir,
                     is_custom_data_dir = _store.IsCustomDataDir,
                     reports_dir = _store.ReportsDir,
+                    exe_path = Environment.ProcessPath ?? "",
                     version = AppVersion
                 });
                 return;
@@ -356,6 +360,16 @@ public sealed class LocalServer : IDisposable
                     if (patch.TryGetProperty("enable_lifecycle_monitor", out var v9)) cfg.EnableLifecycleMonitor = v9.GetBoolean();
                     if (patch.TryGetProperty("update_repo", out var v10) && v10.ValueKind == JsonValueKind.String) cfg.UpdateRepo = v10.GetString()?.Trim() ?? "";
                     if (patch.TryGetProperty("theme", out var v7)) cfg.Theme = v7.GetString() == "dark" ? "dark" : "light";
+                    if (patch.TryGetProperty("rhythm_goals", out var rgEl) && rgEl.ValueKind == JsonValueKind.Object)
+                    {
+                        cfg.RhythmGoals ??= new RhythmGoals();
+                        if (rgEl.TryGetProperty("daily_focus_hours", out var df) && df.ValueKind == JsonValueKind.Number)
+                            cfg.RhythmGoals.DailyFocusHours = Math.Clamp(df.GetDouble(), 0, 24);
+                        if (rgEl.TryGetProperty("daily_play_cap_hours", out var dp) && dp.ValueKind == JsonValueKind.Number)
+                            cfg.RhythmGoals.DailyPlayCapHours = Math.Clamp(dp.GetDouble(), 0, 24);
+                        if (rgEl.TryGetProperty("target_bedtime_hour", out var tb) && tb.ValueKind == JsonValueKind.Number)
+                            cfg.RhythmGoals.TargetBedtimeHour = Math.Clamp(tb.GetInt32(), -1, 27);
+                    }
                 });
                 await WriteJsonAsync(res, _store.Snapshot());
                 return;
@@ -515,15 +529,149 @@ public sealed class LocalServer : IDisposable
                 return;
             }
 
-            if (method == "POST" && path == "/api/export")
+            if (method == "GET" && path == "/api/ai-brief")
+            {
+                var range = req.QueryString["range"] ?? "7d";
+                var fmt = req.QueryString["format"] ?? "json";
+                bool exToday = !string.Equals(req.QueryString["exclude_today"], "false", StringComparison.OrdinalIgnoreCase);
+                var brief = _archive.BuildAiBrief(range, exToday);
+                if (string.Equals(fmt, "md", StringComparison.OrdinalIgnoreCase) || string.Equals(fmt, "markdown", StringComparison.OrdinalIgnoreCase))
+                {
+                    var bytes = Encoding.UTF8.GetBytes(brief.Markdown);
+                    res.ContentType = "text/markdown; charset=utf-8";
+                    res.ContentLength64 = bytes.Length;
+                    await res.OutputStream.WriteAsync(bytes);
+                    res.Close();
+                    return;
+                }
+                await WriteJsonAsync(res, brief);
+                return;
+            }
+
+            if (method == "GET" && path == "/api/notes")
+            {
+                var map = _archive.LoadNotesMap();
+                await WriteJsonAsync(res, map.Values.OrderByDescending(n => n.Day).ToList());
+                return;
+            }
+
+            if (method == "POST" && path == "/api/notes")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                var day = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("day", out var dEl) ? (dEl.GetString() ?? "") : "";
+                var text = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("text", out var tEl) ? (tEl.GetString() ?? "") : "";
+                var saved = _archive.SaveDailyNote(day, text);
+                await WriteJsonAsync(res, new { ok = true, note = saved });
+                return;
+            }
+
+            if (method == "GET" && path == "/api/reports")
+            {
+                await WriteJsonAsync(res, _archive.ListReportFolders());
+                return;
+            }
+
+            if (method == "POST" && (path == "/api/reports/generate" || path == "/api/export"))
             {
                 var body = await ReadJsonBodyAsync<JsonElement>(req);
                 var range = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("range", out var rEl)
                     ? rEl.GetString() ?? "7d"
                     : "7d";
-                var savedPath = _reports.ExportStandaloneHtml(range);
-                await WriteJsonAsync(res, new { path = savedPath });
+                var note = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("note", out var nEl) && nEl.ValueKind == JsonValueKind.String
+                    ? nEl.GetString()
+                    : null;
+
+                var item = _archive.CreateReportFolder(range, note);
+                if (item == null)
+                {
+                    await WriteJsonAsync(res, new { ok = false, error = "该时间范围内暂无可总结的记录" });
+                    return;
+                }
+
+                var pdfPath = _archive.GetReportFilePath(item.Id, "report.pdf");
+                if (pdfPath != null && RenderPdfHandler != null)
+                {
+                    var printUrl = $"{BaseUrl}api/reports/{Uri.EscapeDataString(item.Id)}/print-view";
+                    item.HasPdf = await RenderPdfHandler(printUrl, pdfPath);
+                }
+
+                await WriteJsonAsync(res, new { ok = true, report = item, path = item.FolderPath });
                 return;
+            }
+
+            if (path.StartsWith("/api/reports/", StringComparison.OrdinalIgnoreCase))
+            {
+                var parts = path.Substring("/api/reports/".Length).Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 1)
+                {
+                    var id = Uri.UnescapeDataString(parts[0]);
+                    var sub = parts.Length >= 2 ? parts[1].ToLowerInvariant() : "";
+
+                    if (method == "GET" && sub == "print-view")
+                    {
+                        var htmlPath = _archive.EnsurePrintHtml(id);
+                        if (htmlPath == null || !File.Exists(htmlPath))
+                        {
+                            res.StatusCode = 404; res.Close(); return;
+                        }
+                        var bytes = await File.ReadAllBytesAsync(htmlPath);
+                        res.ContentType = "text/html; charset=utf-8";
+                        res.ContentLength64 = bytes.Length;
+                        await res.OutputStream.WriteAsync(bytes);
+                        res.Close();
+                        return;
+                    }
+
+                    if (method == "GET" && sub == "pdf")
+                    {
+                        var pdfPath = _archive.GetReportFilePath(id, "report.pdf");
+                        if (pdfPath == null) { res.StatusCode = 404; res.Close(); return; }
+                        if (!File.Exists(pdfPath) && RenderPdfHandler != null && _archive.EnsurePrintHtml(id) != null)
+                        {
+                            var printUrl = $"{BaseUrl}api/reports/{Uri.EscapeDataString(id)}/print-view";
+                            await RenderPdfHandler(printUrl, pdfPath);
+                        }
+                        if (!File.Exists(pdfPath))
+                        {
+                            res.StatusCode = 404; res.Close(); return;
+                        }
+                        var bytes = await File.ReadAllBytesAsync(pdfPath);
+                        res.ContentType = "application/pdf";
+                        res.Headers["Content-Disposition"] = $"inline; filename=\"{id}.pdf\"";
+                        res.ContentLength64 = bytes.Length;
+                        await res.OutputStream.WriteAsync(bytes);
+                        res.Close();
+                        return;
+                    }
+
+                    if (method == "GET" && sub == "md")
+                    {
+                        var mdPath = _archive.GetReportFilePath(id, "brief.md");
+                        if (mdPath == null || !File.Exists(mdPath)) { res.StatusCode = 404; res.Close(); return; }
+                        var bytes = await File.ReadAllBytesAsync(mdPath);
+                        res.ContentType = "text/markdown; charset=utf-8";
+                        res.ContentLength64 = bytes.Length;
+                        await res.OutputStream.WriteAsync(bytes);
+                        res.Close();
+                        return;
+                    }
+
+                    if (method == "POST" && sub == "open")
+                    {
+                        var dir = _archive.GetReportFolderPath(id);
+                        if (dir == null) { res.StatusCode = 404; res.Close(); return; }
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+                        await WriteJsonAsync(res, new { ok = true, path = dir });
+                        return;
+                    }
+
+                    if (method == "DELETE" && string.IsNullOrEmpty(sub))
+                    {
+                        bool del = _archive.DeleteReportFolder(id);
+                        await WriteJsonAsync(res, new { ok = del });
+                        return;
+                    }
+                }
             }
 
             if (method == "POST" && path == "/api/open-folder")
