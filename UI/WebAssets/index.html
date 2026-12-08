@@ -324,27 +324,31 @@
   }
   .page-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 
-  /* Surface Cards (Borderless tonal layering; subtle frosted glass when ambient particle matrix is on) */
+  /* Surface Cards (Unified rounded frosted glass across Today right dock, 7d, Month, Apps, Settings & Popovers) */
   .card {
     background: var(--surface);
-    border-radius: 14px;
+    border-radius: 16px;
     padding: 20px 24px;
     margin-bottom: 18px;
     box-shadow: var(--card-shadow);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  :root[data-theme="light"] .card {
+    border: 1px solid rgba(15, 23, 42, 0.06);
   }
   .main-col.ambient-on .card:not(.today-stage-card),
   .main-col.ambient-on .set-card {
-    background: rgba(30, 32, 38, 0.82);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.055);
+    background: rgba(25, 28, 36, 0.62);
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
   }
   :root[data-theme="light"] .main-col.ambient-on .card:not(.today-stage-card),
   :root[data-theme="light"] .main-col.ambient-on .set-card {
-    background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(15, 23, 42, 0.06);
+    background: rgba(255, 255, 255, 0.68);
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    border: 1px solid rgba(15, 23, 42, 0.075);
   }
   .card-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -364,32 +368,92 @@
   /* Segmented Control (Apple Style) */
   .seg {
     display: inline-flex; background: var(--surface-2);
-    border-radius: 8px; padding: 2px; gap: 2px;
+    border-radius: 10px; padding: 3px; gap: 2px;
   }
   .seg button {
     border: none; background: transparent; color: var(--text-2);
-    padding: 5px 12px; border-radius: 6px;
+    padding: 5px 12px; border-radius: 8px;
     font-size: 12px; font-weight: 500; cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease;
   }
   .seg button:hover { color: var(--text); }
   .seg button.active { background: var(--surface-hover); color: var(--text); font-weight: 600; }
   :root[data-theme="light"] .seg button.active { background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
 
+  /* Custom Rounded Frosted Week Filter ("查看更多") */
+  .week-filter-wrap { position: relative; display: inline-flex; }
+  .week-filter-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(39, 41, 50, 0.74); color: var(--text-2);
+    border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 999px;
+    padding: 6px 13px; font-size: 12px; font-weight: 500;
+    cursor: pointer; font-family: inherit;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .week-filter-btn:hover { background: var(--surface-hover); color: var(--text); border-color: rgba(255, 255, 255, 0.16); }
+  .week-filter-btn.has-week {
+    background: var(--nav-active-bg); color: var(--text); font-weight: 600;
+    border-color: rgba(10, 132, 255, 0.36);
+  }
+  :root[data-theme="light"] .week-filter-btn {
+    background: rgba(255, 255, 255, 0.78); color: var(--text-2);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+  }
+  :root[data-theme="light"] .week-filter-btn:hover { background: rgba(255, 255, 255, 0.96); color: var(--text); }
+  :root[data-theme="light"] .week-filter-btn.has-week { background: var(--nav-active-bg); color: var(--accent); border-color: rgba(0, 122, 255, 0.3); }
+  .week-filter-btn svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 2; transition: transform 0.2s ease; }
+  .week-filter-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .week-filter-pop {
+    position: absolute; right: 0; top: calc(100% + 7px); z-index: 140;
+    min-width: 204px; padding: 6px;
+    background: rgba(28, 31, 40, 0.86);
+    backdrop-filter: blur(22px) saturate(135%); -webkit-backdrop-filter: blur(22px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px; box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+    display: none; flex-direction: column; gap: 2px;
+    animation: popDrop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  :root[data-theme="light"] .week-filter-pop {
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  }
+  .week-filter-pop.open { display: flex; }
+  .week-filter-head {
+    font-size: 11px; font-weight: 600; color: var(--text-3);
+    padding: 5px 10px 4px; letter-spacing: 0.02em;
+  }
+  .week-filter-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    width: 100%; border: none; background: transparent; color: var(--text);
+    padding: 7px 10px; border-radius: 9px; font-size: 12.5px; font-family: inherit;
+    cursor: pointer; text-align: left;
+    transition: background 0.14s ease;
+  }
+  .week-filter-item:hover { background: var(--surface-hover); }
+  .week-filter-item.active { background: var(--nav-active-bg); color: var(--accent); font-weight: 600; }
+  @keyframes popDrop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
   /* Controls */
   select, input[type="text"], input[type="number"] {
     background: var(--surface-2); color: var(--text);
-    border: 1px solid transparent; border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px;
     padding: 6px 10px; font-size: 12.5px; font-family: inherit; outline: none;
+  }
+  :root[data-theme="light"] select, :root[data-theme="light"] input[type="text"], :root[data-theme="light"] input[type="number"] {
+    border-color: rgba(15, 23, 42, 0.08);
   }
   select:hover, input:hover { background: var(--surface-hover); }
   select:focus, input:focus { border-color: var(--accent); }
 
   .btn {
     background: var(--surface-2); color: var(--text);
-    border: none; border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px;
     padding: 6px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px;
   }
+  :root[data-theme="light"] .btn { border-color: rgba(15, 23, 42, 0.07); }
   .btn:hover { background: var(--surface-hover); }
   .btn-accent { background: var(--accent); color: var(--accent-fg); }
   .btn-accent:hover { opacity: 0.9; background: var(--accent); }
@@ -510,35 +574,207 @@
     transition: width 0.62s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .split-right {
-    width: 30%;
-    height: 100%;
+    width: calc(30% - 12px);
+    height: calc(100% - 6px);
+    margin: 2px 2px 4px 10px;
     position: relative;
-    border-left: 1px solid var(--hairline);
-    background: rgba(255, 255, 255, 0.015);
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(24, 27, 35, 0.56);
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.20);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     cursor: pointer;
-    transition: width 0.62s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease;
+    transition: width 0.62s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease, border-color 0.3s ease;
   }
   :root[data-theme="light"] .split-right {
-    background: rgba(0, 0, 0, 0.014);
+    background: rgba(255, 255, 255, 0.64);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
   }
-  .split-right:hover { background: rgba(255, 255, 255, 0.032); }
-  :root[data-theme="light"] .split-right:hover { background: rgba(0, 0, 0, 0.026); }
+  .split-right:hover { background: rgba(28, 31, 40, 0.64); border-color: rgba(255, 255, 255, 0.13); }
+  :root[data-theme="light"] .split-right:hover { background: rgba(255, 255, 255, 0.74); border-color: rgba(15, 23, 42, 0.11); }
 
   .today-split.apps-expanded .split-left {
     width: 40%;
     cursor: pointer;
   }
   .today-split.apps-expanded .split-right {
-    width: 60%;
+    width: calc(60% - 12px);
     cursor: default;
-    background: rgba(255, 255, 255, 0.022);
+    background: rgba(25, 28, 36, 0.64);
+    border-color: rgba(255, 255, 255, 0.11);
   }
   :root[data-theme="light"] .today-split.apps-expanded .split-right {
-    background: rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.74);
+    border-color: rgba(15, 23, 42, 0.09);
   }
+
+  /* ==================== Single-Day Focus Expansion & Sliding Clock Sub-Window ==================== */
+  .card.day-focus-active .ribbon,
+  .card.day-focus-active .cat-summary {
+    display: none !important;
+  }
+  .hero-body-focus-daily {
+    display: flex;
+    align-items: stretch;
+    gap: 18px;
+    min-height: 332px;
+  }
+  .hero-body-focus-daily > #split-left {
+    width: 146px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    animation: dayFocusZoom 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hero-body-focus-hourly {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .hero-body-focus-hourly > #split-left {
+    width: 100%;
+    animation: dayFocusZoom 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes dayFocusZoom {
+    from { opacity: 0.45; transform: scale(0.95); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+  .day-restore-in {
+    animation: dayRestoreIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes dayRestoreIn {
+    from { opacity: 0; transform: scale(0.985); }
+    to   { opacity: 1; transform: scale(1); }
+  }
+
+  .day-clock-drawer {
+    flex: 1;
+    min-width: 0;
+    border-radius: 14px;
+    background: rgba(19, 21, 28, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+  :root[data-theme="light"] .day-clock-drawer {
+    background: rgba(244, 247, 252, 0.72);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+  }
+  .day-clock-drawer.in-right  { animation: dayDrawerInRight  460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .day-clock-drawer.in-bottom { animation: dayDrawerInBottom 460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .day-clock-drawer.out-right { animation: dayDrawerOutRight 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  .day-clock-drawer.out-bottom{ animation: dayDrawerOutBottom 200ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
+  @keyframes dayDrawerInRight   { from { opacity: 0; transform: translate3d(44px, 0, 0); }  to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  @keyframes dayDrawerInBottom  { from { opacity: 0; transform: translate3d(0, 36px, 0); }  to { opacity: 1; transform: translate3d(0, 0, 0); } }
+  @keyframes dayDrawerOutRight  { from { opacity: 1; transform: translate3d(0, 0, 0); }     to { opacity: 0; transform: translate3d(38px, 0, 0); } }
+  @keyframes dayDrawerOutBottom { from { opacity: 1; transform: translate3d(0, 0, 0); }     to { opacity: 0; transform: translate3d(0, 30px, 0); } }
+
+  .day-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+    position: relative;
+    z-index: 4;
+  }
+  .day-drawer-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .day-drawer-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 99px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--surface-2);
+    color: var(--text-2);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  }
+  .day-drawer-close:hover { background: var(--surface-hover); color: var(--text); transform: scale(1.06); }
+  :root[data-theme="light"] .day-drawer-close { border-color: rgba(15, 23, 42, 0.08); }
+
+  .day-drawer-body {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 280px;
+  }
+  .day-drawer-clock {
+    flex: 1;
+    min-width: 240px;
+    height: 296px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .day-drawer-clock .dial-scene {
+    min-height: 280px;
+    height: 100%;
+  }
+  .day-drawer-clock .dial-motion-carrier {
+    width: 310px;
+    height: 310px;
+  }
+  .day-drawer-cats {
+    width: 174px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 4px;
+  }
+  .hero-body-focus-hourly .day-drawer-cats {
+    width: 224px;
+  }
+  .day-drawer-cat-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.15s ease, opacity 0.15s ease;
+  }
+  .day-drawer-cat-row:hover { background: var(--surface-2); }
+  .day-drawer-cat-row.dim { opacity: 0.32; }
+  .day-drawer-cat-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .day-drawer-cat-name { display: flex; align-items: center; gap: 6px; color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .day-drawer-cat-val { font-weight: 600; color: var(--text); flex-shrink: 0; }
+  .day-drawer-cat-bar { height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+  .day-drawer-cat-bar > span { display: block; height: 100%; border-radius: 99px; }
+
+  /* Focused single-row 24h strip in hourly focus mode */
+  .dna-focus-strip .dna-cell { height: 30px; border-radius: 6px; }
+  .dna-focus-strip .dna-day { font-weight: 600; color: var(--text); background: var(--surface-2); text-align: center; }
 
   .dial-scene {
     flex: 1;
@@ -730,7 +966,7 @@
     flex: 1;
     padding: 2px 0 4px;
   }
-  .ring-svg { width: 100%; max-width: 214px; height: auto; display: block; overflow: visible; }
+  .ring-svg { width: 100%; max-width: 232px; height: auto; display: block; overflow: visible; }
   .ring-seg { cursor: pointer; transition: opacity 0.16s, filter 0.16s; }
   .ring-seg:hover { opacity: 1 !important; filter: brightness(1.14); }
   .ring-foot {
@@ -903,9 +1139,16 @@
   .cat-menu-pop {
     position: absolute; left: 0; top: calc(100% + 6px); z-index: 120;
     min-width: 210px; padding: 6px;
-    background: var(--surface-2); border: 1px solid var(--hairline-strong);
-    border-radius: 10px; box-shadow: var(--shadow-pop);
+    background: rgba(28, 31, 40, 0.86);
+    backdrop-filter: blur(22px) saturate(135%); -webkit-backdrop-filter: blur(22px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px; box-shadow: var(--shadow-pop);
     display: none; flex-direction: column; gap: 2px;
+    animation: popDrop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  :root[data-theme="light"] .cat-menu-pop {
+    background: rgba(255, 255, 255, 0.90);
+    border: 1px solid rgba(15, 23, 42, 0.09);
   }
   .cat-menu-pop.open { display: flex; }
   .cat-menu-item {
@@ -961,7 +1204,8 @@
   /* Settings Groups (Apple macOS Settings List) */
   .set-group-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: 22px 0 8px 6px; }
   .set-group-title:first-child { margin-top: 0; }
-  .set-card { background: var(--surface); border-radius: 12px; overflow: hidden; }
+  .set-card { background: var(--surface); border-radius: 16px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.05); }
+  :root[data-theme="light"] .set-card { border-color: rgba(15, 23, 42, 0.06); }
   .set-row {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
     padding: 13px 18px; border-bottom: 1px solid var(--hairline);
@@ -1023,8 +1267,15 @@
   .modal-backdrop.open { display: flex; }
   .modal {
     width: 100%; max-width: 540px; max-height: 82vh; overflow-y: auto;
-    background: var(--surface); border-radius: 14px;
+    background: rgba(26, 29, 38, 0.84);
+    backdrop-filter: blur(24px) saturate(135%); -webkit-backdrop-filter: blur(24px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 16px;
     box-shadow: var(--shadow-pop); padding: 20px 24px;
+  }
+  :root[data-theme="light"] .modal {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(15, 23, 42, 0.09);
   }
   .modal-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -1190,7 +1441,13 @@
               <button data-range="7d">近 7 天</button>
               <button data-range="month">近一个月</button>
             </div>
-            <select id="week-select" aria-label="历史周"><option value="">历史周</option></select>
+            <div class="week-filter-wrap">
+              <button id="week-filter-btn" class="week-filter-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span id="week-filter-label">查看更多</span>
+                <svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+              <div id="week-filter-pop" class="week-filter-pop" role="listbox"></div>
+            </div>
             <button id="btn-export" class="btn" title="导出离线网页报告">导出</button>
           </div>
         </div>
@@ -1223,6 +1480,7 @@
               <div id="main-chart"></div>
             </div>
             <div id="today-app-dock" class="split-right" style="display:none"></div>
+            <div id="day-clock-drawer" class="day-clock-drawer" style="display:none"></div>
           </div>
           <div id="cat-ribbon" class="ribbon"></div>
           <div id="cat-summary" class="cat-summary"></div>
@@ -1253,7 +1511,6 @@
               <span id="ratio-badge" class="caption num"></span>
             </div>
             <div id="ratio-ring" class="ring-stage"></div>
-            <div id="ratio-foot" class="ring-foot"></div>
           </div>
         </div>
 
@@ -1721,32 +1978,67 @@
     // Validate filterTagId still exists
     if (state.filterTagId && !tm[state.filterTagId]) state.filterTagId = null;
 
-    // Human-friendly week selector
-    const ws = $('week-select');
+    // Custom rounded frosted week filter ("查看更多" by default, opens selectable weeks)
+    const wfBtn = $('week-filter-btn');
+    const wfLbl = $('week-filter-label');
+    const wfPop = $('week-filter-pop');
     const curVal = state.range.startsWith('week:') ? state.range : '';
     const wOpts = rep.week_options || [];
-    ws.innerHTML = `<option value="">历史周</option>` +
-      wOpts.map(w => `<option value="week:${w.id}" ${curVal === 'week:' + w.id ? 'selected' : ''}>${w.label}</option>`).join('');
+    const activeWeekOpt = wOpts.find(w => 'week:' + w.id === curVal);
+    if (wfLbl) wfLbl.textContent = activeWeekOpt ? activeWeekOpt.label : '查看更多';
+    if (wfBtn) wfBtn.classList.toggle('has-week', !!activeWeekOpt);
+    if (wfPop) {
+      if (!wOpts.length) {
+        wfPop.innerHTML = `<div class="week-filter-head">历史周</div><div class="caption" style="padding:8px 10px">暂无更多历史周</div>`;
+      } else {
+        wfPop.innerHTML = `<div class="week-filter-head">选择历史周</div>` + wOpts.map(w => {
+          const val = 'week:' + w.id;
+          const isAct = curVal === val;
+          return `<button type="button" class="week-filter-item ${isAct ? 'active' : ''}" data-val="${val}">
+            <span>${w.label}</span>
+            ${isAct ? '<span style="font-size:11px">●</span>' : ''}
+          </button>`;
+        }).join('');
+        wfPop.querySelectorAll('.week-filter-item').forEach(btn => {
+          btn.onclick = e => {
+            e.stopPropagation();
+            wfPop.classList.remove('open');
+            wfBtn?.setAttribute('aria-expanded', 'false');
+            switchRange(btn.dataset.val);
+          };
+        });
+      }
+    }
 
     const days = rep.days || [];
     if (state.selectedDayIdx >= days.length) state.selectedDayIdx = -1;
 
     const isTodayView = state.range === 'today';
     const isMonthView = state.range === 'month';
-    const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
+    const activeDay = (!isTodayView && state.selectedDayIdx >= 0) ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
+    const isDayFocus = !isSingleDayClock && !!activeDay;
+    const focusLayout = state.chartMode === 'daily' ? 'daily' : 'hourly';
 
-    // Toggle scenic 70/30 <-> 40/60 split stage on Today view
-    $('hero-card').classList.toggle('today-stage-card', isTodayView);
+    // Toggle scenic 70/30 <-> 40/60 split stage on Today view OR Day-Focus expansion on Multi-Day views
+    const heroCard = $('hero-card');
+    heroCard.classList.toggle('today-stage-card', isTodayView);
+    heroCard.classList.toggle('day-focus-active', isDayFocus);
     $('hero-body').className = isTodayView
       ? `today-split${state.todaySplit === 'apps' ? ' apps-expanded' : ''}`
-      : '';
+      : (isDayFocus ? (focusLayout === 'daily' ? 'hero-body-focus-daily' : 'hero-body-focus-hourly') : '');
     $('split-left').className = isTodayView ? 'split-left' : '';
     $('main-chart').style.flex = isTodayView ? '1' : '';
     $('main-chart').style.height = isTodayView ? '100%' : '';
-    $('cat-ribbon').style.display = isTodayView ? 'none' : 'flex';
+    $('cat-ribbon').style.display = (isTodayView || isDayFocus) ? 'none' : 'flex';
     $('apps-card').style.display = isTodayView ? 'none' : 'block';
     $('today-app-dock').style.display = isTodayView ? 'flex' : 'none';
+    const drawer = $('day-clock-drawer');
+    if (drawer && !isDayFocus) {
+      drawer.style.display = 'none';
+      drawer.className = 'day-clock-drawer';
+      drawer.innerHTML = '';
+    }
 
     // Update mode toggle labels for month (4 weeks) vs 7d/week
     const modeBtns = document.querySelectorAll('#chart-mode-seg button');
@@ -1821,15 +2113,22 @@
       $('focus-chart').innerHTML = `<div class="empty">暂无记录</div>`;
       $('focus-peak').textContent = '';
       $('ratio-ring').innerHTML = `<div class="empty">暂无记录</div>`;
-      $('ratio-foot').innerHTML = '';
       $('ratio-badge').textContent = '';
       $('top-apps-list').innerHTML = `<div class="empty">暂无软件记录</div>`;
       return;
     }
 
-    // Main chart
+    // Main chart (supports normal full-range view OR single-day focus + sliding clock sub-window)
     if (isSingleDayClock) {
       renderClockDial(days[0], tags, isTodayView);
+    } else if (isDayFocus) {
+      if (focusLayout === 'daily') {
+        renderFocusedDayBar(activeDay, days, tags);
+      } else {
+        renderFocusedDayHeatmapRow(activeDay, tags);
+      }
+      renderDayClockDrawer(activeDay, tags, focusLayout, state._animateDayDrawerIn);
+      state._animateDayDrawerIn = false;
     } else if (isMonthView) {
       if (state.chartMode === 'daily') {
         renderDailyBars(days, tags);
@@ -1837,11 +2136,7 @@
         renderMonthCalendar(days, tags);
       }
     } else if (state.chartMode === 'hourly') {
-      if (activeDay) {
-        renderClockDial(activeDay, tags, false);
-      } else {
-        renderHourlyMatrix(days, tags);
-      }
+      renderHourlyMatrix(days, tags);
     } else {
       renderDailyBars(days, tags);
     }
@@ -2549,7 +2844,7 @@
 
   let clockLightCleanup = null;
 
-  function renderClockDial(d, tags, isLiveToday) {
+  function renderClockDial(d, tags, isLiveToday, targetBox) {
     if (clockLightCleanup) { clockLightCleanup(); clockLightCleanup = null; }
     const tm = tagMap();
     const isLight = document.documentElement.dataset.theme === 'light';
@@ -2701,11 +2996,11 @@
     </g>`;
 
     svg += `</svg></div></div></div>`;
-    const box = $('main-chart');
+    const box = targetBox || $('main-chart');
     box.innerHTML = svg;
 
     // Bind interactive physical lighting + weighted parallax tilt
-    clockLightCleanup = bindClockLighting(restLx, restLy);
+    clockLightCleanup = bindClockLighting(restLx, restLy, targetBox || $('split-left'));
 
     box.querySelectorAll('.dial-rim-seg').forEach(el => {
       const s = slices[Number(el.dataset.si)];
@@ -2729,7 +3024,7 @@
     });
   }
 
-  function bindClockLighting(restLx, restLy) {
+  function bindClockLighting(restLx, restLy, trackEl) {
     const stage = $('hero-card');
     const plane = $('dial-tilt-plane');
     const floorShadow = $('dial-floor-shadow');
@@ -2799,9 +3094,9 @@
     }
 
     function onMove(e) {
-      const leftPane = $('split-left');
-      if (!leftPane) return;
-      const r = leftPane.getBoundingClientRect();
+      const pane = trackEl || $('split-left');
+      if (!pane) return;
+      const r = pane.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const insideLeft = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       pointerInside = insideLeft;
@@ -2833,6 +3128,242 @@
       stage.removeEventListener('mousemove', onMove);
       stage.removeEventListener('mouseleave', onLeave);
     };
+  }
+
+  let dayFocusLock = false;
+  function animateCardHeight(card, mutateFn) {
+    if (!card) { mutateFn(); return; }
+    const beforeH = card.getBoundingClientRect().height;
+    card.style.height = '';
+    card.style.transition = '';
+    card.style.overflow = '';
+    mutateFn();
+    const afterH = card.getBoundingClientRect().height;
+    if (Math.abs(afterH - beforeH) < 4) return;
+    card.style.height = beforeH + 'px';
+    card.style.overflow = 'hidden';
+    void card.offsetHeight;
+    card.style.transition = 'height 440ms cubic-bezier(0.16, 1, 0.3, 1)';
+    card.style.height = afterH + 'px';
+    const done = () => {
+      card.style.height = '';
+      card.style.transition = '';
+      card.style.overflow = '';
+    };
+    card.addEventListener('transitionend', e => { if (e.propertyName === 'height') done(); }, { once: true });
+    setTimeout(done, 480);
+  }
+
+  function openDayFocus(idx) {
+    if (dayFocusLock) return;
+    hideTT();
+    if (state.selectedDayIdx === idx) { closeDayFocus(); return; }
+    const heroCard = $('hero-card');
+    state._animateDayDrawerIn = true;
+    animateCardHeight(heroCard, () => {
+      state.selectedDayIdx = idx;
+      renderOverview();
+    });
+  }
+
+  function closeDayFocus() {
+    if (dayFocusLock || state.selectedDayIdx < 0) return;
+    hideTT();
+    const drawer = $('day-clock-drawer');
+    const heroCard = $('hero-card');
+    const outCls = state.chartMode === 'daily' ? 'out-right' : 'out-bottom';
+    if (drawer && drawer.style.display !== 'none') {
+      dayFocusLock = true;
+      drawer.classList.remove('in-right', 'in-bottom');
+      drawer.classList.add(outCls);
+      setTimeout(() => {
+        dayFocusLock = false;
+        animateCardHeight(heroCard, () => {
+          state.selectedDayIdx = -1;
+          renderOverview();
+        });
+        const mc = $('main-chart');
+        if (mc) {
+          mc.classList.remove('day-restore-in');
+          void mc.offsetWidth;
+          mc.classList.add('day-restore-in');
+          mc.addEventListener('animationend', () => mc.classList.remove('day-restore-in'), { once: true });
+        }
+      }, 195);
+    } else {
+      animateCardHeight(heroCard, () => {
+        state.selectedDayIdx = -1;
+        renderOverview();
+      });
+    }
+  }
+
+  function renderFocusedDayBar(d, allDays, tags) {
+    const W = 148, H = 316, pL = 34, pR = 14, pT = 26, pB = 34;
+    const cw = W - pL - pR, ch = H - pT - pB;
+    const dayTotals = allDays.map(x => state.filterTagId
+      ? (x.totals[state.filterTagId] || 0) / 60
+      : Object.values(x.totals || {}).reduce((a, b) => a + b, 0) / 60);
+    const rawMax = Math.max(...dayTotals, 0.5);
+    const step = rawMax > 10 ? 4 : (rawMax > 4 ? 2 : 1);
+    const maxH = Math.max(step * 2, Math.ceil(rawMax / step) * step);
+    const activeTotals = dayTotals.filter(v => v > 0);
+    const avgH = activeTotals.length ? activeTotals.reduce((a, b) => a + b, 0) / activeTotals.length : 0;
+
+    const cx = pL + cw * 0.52, bw = 42, x = cx - bw / 2, rad = 7;
+    const activeTags = state.filterTagId ? tags.filter(t => t.id === state.filterTagId) : tags;
+
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
+    for (let hr = 0; hr <= maxH; hr += step) {
+      const y = pT + ch - (hr / maxH) * ch;
+      const dash = hr === 0 ? '' : 'stroke-dasharray="2 5"';
+      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--hairline)" ${dash}/>`;
+      svg += `<text x="${pL - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--text-3)" class="num">${hr}h</text>`;
+    }
+    if (allDays.length > 1 && avgH > 0.1) {
+      const yAvg = pT + ch - (avgH / maxH) * ch;
+      svg += `<line x1="${pL}" y1="${yAvg}" x2="${W - pR}" y2="${yAvg}" stroke="var(--success)" stroke-width="1" stroke-dasharray="4 4" opacity="0.62"/>`;
+    }
+
+    svg += `<g id="focused-bar-col" style="cursor:pointer">`;
+    svg += `<rect x="${x}" y="${pT}" width="${bw}" height="${ch}" rx="${rad}" fill="var(--bar-rail)"/>`;
+    let acc = 0;
+    activeTags.forEach(t => {
+      const hr = (d.totals[t.id] || 0) / 60;
+      if (hr <= 0) return;
+      const hPx = (hr / maxH) * ch;
+      const y = pT + ch - ((acc + hr) / maxH) * ch;
+      acc += hr;
+      svg += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2, hPx - 1.2)}" rx="5" fill="${tagColor(t.id)}"/>`;
+    });
+    if (acc > 0) {
+      const topY = Math.max(14, pT + ch - (acc / maxH) * ch - 9);
+      svg += `<text x="${cx}" y="${topY}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)" class="num">${fmtShort(acc * 60)}</text>`;
+    }
+    svg += `<rect x="${cx - 34}" y="${H - 24}" width="68" height="20" rx="10" fill="var(--surface-2)"/>`;
+    svg += `<text x="${cx}" y="${H - 10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)" class="num">${d.label} ${d.wd}</text>`;
+    svg += `</g></svg>`;
+
+    const box = $('main-chart');
+    box.innerHTML = svg;
+    const g = box.querySelector('#focused-bar-col');
+    if (g) {
+      g.onmouseenter = e => {
+        const rows = (state.filterTagId ? activeTags : tags).map(t => [t.name, d.totals[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
+        const body = rows.length
+          ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${fmtShort(v)}</span></div>`).join('')
+          : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · 点击返回总览</div>${body}`);
+      };
+      g.onmousemove = moveTT;
+      g.onmouseleave = hideTT;
+      g.onclick = () => closeDayFocus();
+    }
+  }
+
+  function renderFocusedDayHeatmapRow(d, tags) {
+    const tm = tagMap();
+    const selTag = state.filterTagId ? tm[state.filterTagId] : null;
+    const selColor = selTag ? tagColor(selTag.id) : null;
+
+    let html = `<div class="dna-wrap dna-focus-strip"><div class="dna-grid"><div></div>`;
+    for (let h = 0; h < 24; h++) html += `<div class="dna-h num">${h % 6 === 0 ? String(h).padStart(2, '0') : ''}</div>`;
+    html += `<button class="dna-day sel" id="focused-row-btn" title="点击返回全部日期">${d.wd}</button>`;
+    for (let h = 0; h < 24; h++) {
+      const hd = (d.hourly || {})[String(h)] || {};
+      if (selTag) {
+        const mins = hd[selTag.id] || 0;
+        html += `<div class="dna-cell heat-cell" data-h="${h}" style="background:${heatFill(selColor, mins)}"></div>`;
+      } else {
+        const entries = tags.map(t => [t.id, hd[t.id] || 0]).filter(([, v]) => v > 0);
+        const sum = entries.reduce((a, [, v]) => a + v, 0);
+        const sc = sum > 60 ? 60 / sum : 1;
+        const segs = entries.map(([tid, v]) => `<div style="height:${(v * sc / 60 * 100).toFixed(1)}%;background:${tagColor(tid)}"></div>`).join('');
+        html += `<div class="dna-cell" data-h="${h}">${segs}</div>`;
+      }
+    }
+    html += `</div></div>`;
+
+    const box = $('main-chart');
+    box.innerHTML = html;
+    const rowBtn = box.querySelector('#focused-row-btn');
+    if (rowBtn) rowBtn.onclick = () => closeDayFocus();
+    box.querySelectorAll('.dna-cell').forEach(c => {
+      const h = Number(c.dataset.h);
+      c.onmouseenter = e => {
+        const hd = (d.hourly || {})[String(h)] || {};
+        const hStr = `${String(h).padStart(2,'0')}:00 – ${String((h+1)%24).padStart(2,'0')}:00`;
+        if (selTag) {
+          const mins = Math.round(hd[selTag.id] || 0);
+          showTT(e, `<div style="font-weight:600">${d.label} · ${hStr}</div>
+            <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${selColor};margin-right:6px"></span>${selTag.name} <strong style="color:var(--text);margin-left:6px" class="num">${mins > 0 ? mins + 'm' : '无记录'}</strong></div>`);
+          return;
+        }
+        const rows = tags.map(t => [t.name, hd[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
+        const body = rows.length
+          ? rows.map(([n, v, col]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${col};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${Math.round(v)}m</span></div>`).join('')
+          : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+      };
+      c.onmousemove = moveTT;
+      c.onmouseleave = hideTT;
+    });
+  }
+
+  function renderDayClockDrawer(d, tags, layout, animateIn) {
+    const drawer = $('day-clock-drawer');
+    if (!drawer) return;
+    const totalMin = Object.values(d.totals || {}).reduce((a, b) => a + b, 0);
+    const nonZero = tags.filter(t => (d.totals[t.id] || 0) > 0).sort((a, b) => (d.totals[b.id] || 0) - (d.totals[a.id] || 0));
+
+    const catHtml = nonZero.length
+      ? nonZero.map(t => {
+          const mins = d.totals[t.id] || 0;
+          const pct = totalMin > 0 ? (mins / totalMin) * 100 : 0;
+          const dim = state.filterTagId && state.filterTagId !== t.id ? 'dim' : '';
+          return `<div class="day-drawer-cat-row ${dim}" data-tid="${t.id}">
+            <div class="day-drawer-cat-top">
+              <span class="day-drawer-cat-name"><span class="dot" style="background:${tagColor(t.id)}"></span>${t.name}</span>
+              <span class="day-drawer-cat-val num">${fmtShort(mins)}</span>
+            </div>
+            <div class="day-drawer-cat-bar"><span style="width:${pct.toFixed(1)}%;background:${tagColor(t.id)}"></span></div>
+          </div>`;
+        }).join('')
+      : `<div class="caption">当日暂无记录</div>`;
+
+    drawer.style.display = 'flex';
+    drawer.className = 'day-clock-drawer';
+    drawer.innerHTML = `
+      <div class="day-drawer-head">
+        <div class="day-drawer-title">
+          <span>${d.label} ${d.wd} · 24 小时分布</span>
+          <span class="caption num">${fmtDur(totalMin)}</span>
+        </div>
+        <button id="btn-close-day-drawer" class="day-drawer-close" type="button" title="关闭并返回 (Esc)">✕</button>
+      </div>
+      <div class="day-drawer-body">
+        <div id="day-clock-stage" class="day-drawer-clock"></div>
+        <div class="day-drawer-cats">${catHtml}</div>
+      </div>`;
+
+    if (animateIn) {
+      const inCls = layout === 'daily' ? 'in-right' : 'in-bottom';
+      void drawer.offsetWidth;
+      drawer.classList.add(inCls);
+      drawer.addEventListener('animationend', () => drawer.classList.remove(inCls), { once: true });
+    }
+
+    renderClockDial(d, tags, false, $('day-clock-stage'));
+
+    const closeBtn = $('btn-close-day-drawer');
+    if (closeBtn) closeBtn.onclick = e => { e.stopPropagation(); closeDayFocus(); };
+    drawer.querySelectorAll('.day-drawer-cat-row').forEach(row => {
+      row.onclick = () => {
+        const tid = row.dataset.tid;
+        state.filterTagId = state.filterTagId === tid ? null : tid;
+        renderOverview();
+      };
+    });
   }
 
   function renderMonthCalendar(days, tags) {
@@ -2923,8 +3454,7 @@
       el.onmousemove = moveTT;
       el.onmouseleave = hideTT;
       el.onclick = () => {
-        state.selectedDayIdx = state.selectedDayIdx === idx ? -1 : idx;
-        renderOverview();
+        openDayFocus(idx);
       };
     });
   }
@@ -3025,8 +3555,7 @@
         if (!hasSel) cols.forEach(o => { o.style.opacity = '1'; });
       };
       g.onclick = () => {
-        state.selectedDayIdx = state.selectedDayIdx === i ? -1 : i;
-        renderOverview();
+        openDayFocus(i);
       };
     });
   }
@@ -3127,11 +3656,10 @@
     const box = $('main-chart');
     box.innerHTML = html;
     box.querySelectorAll('.dna-day').forEach(b => b.onclick = () => {
-      const i = Number(b.dataset.i);
-      state.selectedDayIdx = state.selectedDayIdx === i ? -1 : i;
-      renderOverview();
+      openDayFocus(Number(b.dataset.i));
     });
     box.querySelectorAll('.dna-cell').forEach(c => {
+      c.onclick = () => openDayFocus(Number(c.dataset.i));
       c.onmouseenter = e => {
         const d = days[Number(c.dataset.i)], h = Number(c.dataset.h);
         const hd = d.hourly[String(h)] || {};
@@ -3444,20 +3972,6 @@
       innerEl.onmousemove = moveTT;
       innerEl.onmouseleave = hideTT;
     }
-
-    // Compact footer comparing Outer Ring (Category share) vs Inner Ring (All-day share)
-    const leadTag = selTag || [...nonZero].sort((a, b) => (totals[b.id] || 0) - (totals[a.id] || 0))[0];
-    const leadMin = leadTag ? (totals[leadTag.id] || 0) : 0;
-    const leadPct = allSumMin > 0 ? ((leadMin / allSumMin) * 100).toFixed(1) : '0.0';
-    $('ratio-foot').innerHTML = `
-      <div class="ring-foot-item">
-        <span>外圈 · ${leadTag ? leadTag.name : '分类占比'}</span>
-        <span class="ring-foot-val num">${leadPct}% <span class="caption" style="font-weight:400">${fmtShort(leadMin)}</span></span>
-      </div>
-      <div class="ring-foot-item" style="text-align:right">
-        <span>内圈 · 全天 24h</span>
-        <span class="ring-foot-val num" style="color:${paceColor}">${lifePct.toFixed(1)}%</span>
-      </div>`;
   }
 
   function buildSparkSvg(series, color) {
@@ -3773,6 +4287,8 @@
     if ((e.ctrlKey || e.metaKey) && (e.key === 'b' || e.key === 'B' || e.key === '\\')) {
       e.preventDefault();
       setSidebarCollapsed(!$('sidebar').classList.contains('collapsed'));
+    } else if (e.key === 'Escape' && state.selectedDayIdx >= 0) {
+      closeDayFocus();
     }
   });
 
@@ -3781,11 +4297,23 @@
 
   $('cat-menu-btn').onclick = e => {
     e.stopPropagation();
+    $('week-filter-pop')?.classList.remove('open');
+    $('week-filter-btn')?.setAttribute('aria-expanded', 'false');
     $('cat-menu-pop').classList.toggle('open');
+  };
+  $('week-filter-btn').onclick = e => {
+    e.stopPropagation();
+    $('cat-menu-pop')?.classList.remove('open');
+    const pop = $('week-filter-pop');
+    const open = pop.classList.toggle('open');
+    $('week-filter-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
   };
   document.addEventListener('click', () => {
     const pop = $('cat-menu-pop');
     if (pop) pop.classList.remove('open');
+    const wp = $('week-filter-pop');
+    if (wp) wp.classList.remove('open');
+    $('week-filter-btn')?.setAttribute('aria-expanded', 'false');
   });
 
   $('btn-clear-cat').onclick = () => { state.filterTagId = null; renderOverview(); };
@@ -3802,19 +4330,19 @@
     switchRange(b.dataset.range);
   });
 
-  $('week-select').onchange = e => {
-    if (!e.target.value) return;
-    switchRange(e.target.value);
-  };
-
   document.querySelectorAll('#chart-mode-seg button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#chart-mode-seg button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
     state.chartMode = b.dataset.mode;
-    renderOverview();
+    if (state.selectedDayIdx >= 0) {
+      state._animateDayDrawerIn = true;
+      animateCardHeight($('hero-card'), () => renderOverview());
+    } else {
+      renderOverview();
+    }
   });
 
-  $('btn-clear-day').onclick = () => { state.selectedDayIdx = -1; renderOverview(); };
+  $('btn-clear-day').onclick = () => closeDayFocus();
   $('btn-export').onclick = async () => {
     const res = await api('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ range: state.range }) });
     toast(res.path ? '已导出离线报告' : '暂无可导出数据');
