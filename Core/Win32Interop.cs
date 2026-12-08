@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -141,5 +142,33 @@ public static class Win32Interop
         }, IntPtr.Zero);
 
         return seen.Values.ToList();
+    }
+
+    /// <summary>
+    /// 获取当前正在运行的进程名集合（统一小写且补齐 .exe 后缀，供可选的后台伴随程序开关监控使用）。
+    /// </summary>
+    public static HashSet<string> GetRunningProcessNames()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    var name = p.ProcessName;
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            name += ".exe";
+                        set.Add(name);
+                    }
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+        }
+        catch { }
+        return set;
     }
 }

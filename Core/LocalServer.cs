@@ -1,5 +1,9 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
@@ -14,6 +18,9 @@ namespace TimeGrid.Core;
 /// </summary>
 public sealed class LocalServer : IDisposable
 {
+    private const string AppVersion = "0.3.0";
+    private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -25,6 +32,7 @@ public sealed class LocalServer : IDisposable
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly byte[] _indexHtmlBytes;
+    private readonly ConcurrentDictionary<string, byte[]?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
     private Task? _loopTask;
 
     public Func<string, string?>? FolderPickerHandler { get; set; }
@@ -112,6 +120,24 @@ public sealed class LocalServer : IDisposable
                 return;
             }
 
+            if (method == "GET" && path == "/api/icon")
+            {
+                var exePath = req.QueryString["path"] ?? "";
+                var png = GetExeIconPng(exePath);
+                if (png == null || png.Length == 0)
+                {
+                    res.StatusCode = 404;
+                    res.Close();
+                    return;
+                }
+                res.Headers["Cache-Control"] = "public, max-age=3600";
+                res.ContentType = "image/png";
+                res.ContentLength64 = png.Length;
+                await res.OutputStream.WriteAsync(png);
+                res.Close();
+                return;
+            }
+
             if (method == "GET" && path == "/api/status")
             {
                 await WriteJsonAsync(res, new
@@ -120,12 +146,122 @@ public sealed class LocalServer : IDisposable
                     live_process = _tracker.LiveProcess,
                     live_path = _tracker.LivePath,
                     live_tag_id = _tracker.LiveTagId,
+                    active_bg_processes = _tracker.ActiveBgProcesses,
                     data_dir = _store.DataDir,
                     default_data_dir = _store.DefaultDataDir,
                     is_custom_data_dir = _store.IsCustomDataDir,
                     reports_dir = _store.ReportsDir,
-                    version = "0.2.0"
+                    version = AppVersion
                 });
+                return;
+            }
+
+            if (method == "GET" && path == "/api/running-processes")
+            {
+                var cfg = _store.Snapshot();
+                var ignore = new HashSet<string>(cfg.SystemIgnore, StringComparer.OrdinalIgnoreCase);
+                var running = Win32Interop.GetVisibleGuiProcesses()
+                    .Select(p => p.ExeName)
+                    .Where(e => !string.IsNullOrWhiteSpace(e) && !ignore.Contains(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(e => e, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                await WriteJsonAsync(res, running);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/lifecycle-apps")
+            {
+                var body = await ReadJsonBodyAsync<LifecycleWatchRule>(req);
+                if (body != null && !string.IsNullOrWhiteSpace(body.Process))
+                {
+                    var procName = body.Process.Trim();
+                    if (!procName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) procName += ".exe";
+                    var alias = string.IsNullOrWhiteSpace(body.Alias) ? Path.GetFileNameWithoutExtension(procName) : body.Alias.Trim();
+                    _store.Update(cfg =>
+                    {
+                        cfg.LifecycleApps ??= new();
+                        cfg.LifecycleApps.RemoveAll(r => string.Equals(r.Process, procName, StringComparison.OrdinalIgnoreCase));
+                        cfg.LifecycleApps.Add(new LifecycleWatchRule
+                        {
+                            Id = Guid.NewGuid().ToString("N")[..8],
+                            Process = procName,
+                            Alias = alias
+                        });
+                    });
+                }
+                await WriteJsonAsync(res, _store.Snapshot().LifecycleApps);
+                return;
+            }
+
+            if (method == "DELETE" && path == "/api/lifecycle-apps")
+            {
+                var id = req.QueryString["id"] ?? "";
+                _store.Update(cfg => cfg.LifecycleApps?.RemoveAll(r => r.Id == id));
+                await WriteJsonAsync(res, _store.Snapshot().LifecycleApps);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/check-update")
+            {
+                var cfg = _store.Snapshot();
+                var repo = (cfg.UpdateRepo ?? "").Trim().Trim('/');
+                if (string.IsNullOrWhiteSpace(repo) || !repo.Contains('/'))
+                {
+                    await WriteJsonAsync(res, new
+                    {
+                        ok = true,
+                        configured = false,
+                        current_version = AppVersion,
+                        has_update = false,
+                        message = $"当前版本 v{AppVersion}（尚未配置更新仓库，未发起联网）"
+                    });
+                    return;
+                }
+                try
+                {
+                    using var reqMsg = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repo}/releases/latest");
+                    reqMsg.Headers.TryAddWithoutValidation("User-Agent", $"TimeGrid/{AppVersion}");
+                    reqMsg.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+                    using var resp = await UpdateHttp.SendAsync(reqMsg);
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        await WriteJsonAsync(res, new
+                        {
+                            ok = false,
+                            configured = true,
+                            current_version = AppVersion,
+                            has_update = false,
+                            message = $"检查失败（HTTP {(int)resp.StatusCode}），请确认仓库地址或稍后再试"
+                        });
+                        return;
+                    }
+                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                    var tag = doc.RootElement.TryGetProperty("tag_name", out var tEl) ? (tEl.GetString() ?? "").TrimStart('v', 'V') : AppVersion;
+                    var url = doc.RootElement.TryGetProperty("html_url", out var uEl) ? (uEl.GetString() ?? "") : $"https://github.com/{repo}/releases";
+                    bool newer = Version.TryParse(tag, out var vNew) && Version.TryParse(AppVersion, out var vCur) && vNew > vCur;
+                    await WriteJsonAsync(res, new
+                    {
+                        ok = true,
+                        configured = true,
+                        current_version = AppVersion,
+                        latest_version = tag,
+                        has_update = newer,
+                        release_url = url,
+                        message = newer ? $"发现新版本 v{tag}" : $"当前已是最新版本 v{AppVersion}"
+                    });
+                }
+                catch
+                {
+                    await WriteJsonAsync(res, new
+                    {
+                        ok = false,
+                        configured = true,
+                        current_version = AppVersion,
+                        has_update = false,
+                        message = "无法连接更新服务器，请检查网络或仓库地址"
+                    });
+                }
                 return;
             }
 
@@ -216,6 +352,8 @@ public sealed class LocalServer : IDisposable
                     if (patch.TryGetProperty("auto_archive_weekly", out var v5)) cfg.AutoArchiveWeekly = v5.GetBoolean();
                     if (patch.TryGetProperty("auto_start", out var v6)) cfg.AutoStart = v6.GetBoolean();
                     if (patch.TryGetProperty("close_to_tray", out var v8)) cfg.CloseToTray = v8.GetBoolean();
+                    if (patch.TryGetProperty("enable_lifecycle_monitor", out var v9)) cfg.EnableLifecycleMonitor = v9.GetBoolean();
+                    if (patch.TryGetProperty("update_repo", out var v10) && v10.ValueKind == JsonValueKind.String) cfg.UpdateRepo = v10.GetString()?.Trim() ?? "";
                     if (patch.TryGetProperty("theme", out var v7)) cfg.Theme = v7.GetString() == "dark" ? "dark" : "light";
                 });
                 await WriteJsonAsync(res, _store.Snapshot());
@@ -284,21 +422,26 @@ public sealed class LocalServer : IDisposable
 
             if (method == "POST" && path == "/api/tags")
             {
-                var body = await ReadJsonBodyAsync<TagDef>(req);
-                if (body != null && !string.IsNullOrWhiteSpace(body.Name))
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                if (body.ValueKind == JsonValueKind.Object)
                 {
+                    var id = body.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String ? idEl.GetString()?.Trim() : null;
+                    var name = body.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString()?.Trim() : null;
+                    var color = body.TryGetProperty("color", out var cEl) && cEl.ValueKind == JsonValueKind.String ? cEl.GetString()?.Trim() : null;
+                    var role = body.TryGetProperty("role", out var rEl) && rEl.ValueKind == JsonValueKind.String ? rEl.GetString()?.Trim() : null;
+
                     _store.Update(cfg =>
                     {
-                        var existing = !string.IsNullOrWhiteSpace(body.Id)
-                            ? cfg.Tags.FirstOrDefault(t => t.Id == body.Id)
+                        var existing = !string.IsNullOrWhiteSpace(id)
+                            ? cfg.Tags.FirstOrDefault(t => t.Id == id)
                             : null;
                         if (existing != null)
                         {
-                            existing.Name = body.Name.Trim();
-                            if (!string.IsNullOrWhiteSpace(body.Color)) existing.Color = body.Color.Trim();
-                            if (!string.IsNullOrWhiteSpace(body.Role)) existing.Role = body.Role.Trim();
+                            if (!string.IsNullOrWhiteSpace(name)) existing.Name = name;
+                            if (!string.IsNullOrWhiteSpace(color)) existing.Color = color;
+                            if (!string.IsNullOrWhiteSpace(role)) existing.Role = role;
                         }
-                        else
+                        else if (!string.IsNullOrWhiteSpace(name))
                         {
                             var newId = "tag_" + Guid.NewGuid().ToString("N")[..6];
                             // 插在 untagged 之前
@@ -306,9 +449,9 @@ public sealed class LocalServer : IDisposable
                             var def = new TagDef
                             {
                                 Id = newId,
-                                Name = body.Name.Trim(),
-                                Color = string.IsNullOrWhiteSpace(body.Color) ? "#5B4B8A" : body.Color.Trim(),
-                                Role = string.IsNullOrWhiteSpace(body.Role) ? "other" : body.Role.Trim(),
+                                Name = name,
+                                Color = string.IsNullOrWhiteSpace(color) ? "#BF5AF2" : color,
+                                Role = string.IsNullOrWhiteSpace(role) ? "other" : role,
                                 Builtin = false
                             };
                             if (idx >= 0) cfg.Tags.Insert(idx, def);
@@ -403,6 +546,35 @@ public sealed class LocalServer : IDisposable
             res.StatusCode = 500;
             await WriteJsonAsync(res, new { error = ex.Message });
         }
+    }
+
+    private byte[]? GetExeIconPng(string exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath)) return null;
+        return _iconCache.GetOrAdd(exePath, p =>
+        {
+            try
+            {
+                if (!File.Exists(p)) return null;
+                using var ico = Icon.ExtractAssociatedIcon(p);
+                if (ico == null) return null;
+                using var bmp = new Bitmap(32, 32, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    g.DrawIcon(ico, new Rectangle(0, 0, 32, 32));
+                }
+                using var ms = new MemoryStream();
+                bmp.Save(ms, ImageFormat.Png);
+                return ms.ToArray();
+            }
+            catch
+            {
+                return null;
+            }
+        });
     }
 
     private static async Task<T?> ReadJsonBodyAsync<T>(HttpListenerRequest req)

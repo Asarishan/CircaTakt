@@ -278,11 +278,11 @@ public sealed class ConfigStore
 
     public static List<TagDef> DefaultTags() => new()
     {
-        new TagDef { Id = "play", Name = "娱乐 / 游戏", Color = "#E56B5B", Role = "entertainment", Builtin = true },
-        new TagDef { Id = "focus", Name = "专注 / 学习", Color = "#4F86F7", Role = "focus", Builtin = true },
-        new TagDef { Id = "work", Name = "兼职 / 事务", Color = "#34B37E", Role = "other", Builtin = true },
-        new TagDef { Id = "chat", Name = "沟通 / 影音", Color = "#E6A832", Role = "communication", Builtin = true },
-        new TagDef { Id = "untagged", Name = "未标记", Color = "#7E828A", Role = "other", Builtin = true }
+        new TagDef { Id = "play", Name = "娱乐与游戏", Color = "#F25C54", Role = "entertainment", Builtin = true },
+        new TagDef { Id = "focus", Name = "专注与学习", Color = "#0A84FF", Role = "focus", Builtin = true },
+        new TagDef { Id = "work", Name = "事务与兼职", Color = "#30D158", Role = "other", Builtin = true },
+        new TagDef { Id = "chat", Name = "沟通与影音", Color = "#FF9F0A", Role = "communication", Builtin = true },
+        new TagDef { Id = "untagged", Name = "未分类", Color = "#545458", Role = "other", Builtin = true }
     };
 
     /// <summary>

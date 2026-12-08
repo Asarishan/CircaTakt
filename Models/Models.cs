@@ -80,6 +80,21 @@ public sealed class PathRule
 }
 
 /// <summary>
+/// 可选：后台伴随程序开关监控规则（如 ChillWithYou 等不占前台的番茄钟/白噪音软件）
+/// </summary>
+public sealed class LifecycleWatchRule
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("process")]
+    public string Process { get; set; } = "";
+
+    [JsonPropertyName("alias")]
+    public string Alias { get; set; } = "";
+}
+
+/// <summary>
 /// 全局应用配置（保存在 data/config.json）
 /// </summary>
 public sealed class AppConfig
@@ -110,6 +125,18 @@ public sealed class AppConfig
 
     [JsonPropertyName("close_to_tray")]
     public bool CloseToTray { get; set; } = true;
+
+    [JsonPropertyName("enable_lifecycle_monitor")]
+    public bool EnableLifecycleMonitor { get; set; } = false;
+
+    [JsonPropertyName("lifecycle_apps")]
+    public List<LifecycleWatchRule> LifecycleApps { get; set; } = new();
+
+    /// <summary>
+    /// 可选：GitHub 仓库（如 owner/TimeGrid），仅在用户手动点击“检查更新”时查询 Releases。
+    /// </summary>
+    [JsonPropertyName("update_repo")]
+    public string UpdateRepo { get; set; } = "";
 
     [JsonPropertyName("theme")]
     public string Theme { get; set; } = "dark"; // dark | light
@@ -204,8 +231,41 @@ public sealed class DayReportDto
     [JsonPropertyName("hourly")]
     public Dictionary<string, Dictionary<string, double>> Hourly { get; set; } = new();
 
+    [JsonPropertyName("timeline")]
+    public List<TimeSliceDto> Timeline { get; set; } = new();
+
+    [JsonPropertyName("bg_sessions")]
+    public List<BgSessionStatDto> BgSessions { get; set; } = new();
+
     [JsonPropertyName("top_procs")]
     public List<ProcStatDto> TopProcs { get; set; } = new();
+}
+
+public sealed class BgSessionStatDto
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("process")]
+    public string Process { get; set; } = "";
+
+    [JsonPropertyName("minutes")]
+    public double Minutes { get; set; }
+
+    [JsonPropertyName("sessions")]
+    public int Sessions { get; set; }
+}
+
+public sealed class TimeSliceDto
+{
+    [JsonPropertyName("start_min")]
+    public int StartMin { get; set; }
+
+    [JsonPropertyName("end_min")]
+    public int EndMin { get; set; }
+
+    [JsonPropertyName("tag_id")]
+    public string TagId { get; set; } = "untagged";
 }
 
 public sealed class ProcStatDto
@@ -218,6 +278,21 @@ public sealed class ProcStatDto
 
     [JsonPropertyName("tag_id")]
     public string TagId { get; set; } = "untagged";
+
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = "";
+}
+
+public sealed class WeekOptionDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    [JsonPropertyName("archived")]
+    public bool Archived { get; set; }
 }
 
 public sealed class DashboardReportDto
@@ -242,6 +317,9 @@ public sealed class DashboardReportDto
 
     [JsonPropertyName("available_weeks")]
     public List<string> AvailableWeeks { get; set; } = new();
+
+    [JsonPropertyName("week_options")]
+    public List<WeekOptionDto> WeekOptions { get; set; } = new();
 
     [JsonPropertyName("archived_weeks")]
     public List<string> ArchivedWeeks { get; set; } = new();

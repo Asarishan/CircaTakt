@@ -99,7 +99,7 @@ public sealed class ReportEngine
             try
             {
                 var ev = JsonSerializer.Deserialize<FactEvent>(line, JsonOpts);
-                if (ev != null && ev.Type == "focus_span" && ev.DurationSec > 0)
+                if (ev != null && (ev.Type == "focus_span" || ev.Type == "app_session") && ev.DurationSec > 0)
                 {
                     list.Add(ev);
                 }
@@ -128,6 +128,23 @@ public sealed class ReportEngine
             selected = allFiles.Where(f => f.Date == today).ToList();
             rangeLabel = $"今日实时 · {today:yyyy-MM-dd}";
             rangeSub = $"单日实时动态重算 · {WdNames[(int)today.DayOfWeek]}";
+        }
+        else if (string.Equals(range, "month", StringComparison.OrdinalIgnoreCase)
+              || string.Equals(range, "28d", StringComparison.OrdinalIgnoreCase))
+        {
+            // 4 complete Mon–Sun calendar weeks ending with the current week
+            int diffFromMonday = ((int)today.DayOfWeek + 6) % 7;
+            var thisMonday = today.AddDays(-diffFromMonday);
+            var startMonday = thisMonday.AddDays(-21); // 4 weeks = 28 days
+            var fileMap = allFiles.ToDictionary(f => f.Date, f => f.FilePath);
+            selected = new List<(DateOnly Date, string FilePath)>();
+            for (int i = 0; i < 28; i++)
+            {
+                var d = startMonday.AddDays(i);
+                selected.Add((d, fileMap.GetValueOrDefault(d, "")));
+            }
+            rangeLabel = "近一个月（4 周）";
+            rangeSub = $"{startMonday:yyyy-MM-dd} 至 {startMonday.AddDays(27):yyyy-MM-dd} · 共 4 周";
         }
         else if (range.StartsWith("week:", StringComparison.OrdinalIgnoreCase))
         {
@@ -161,7 +178,9 @@ public sealed class ReportEngine
 
         foreach (var (dt, fp) in selected)
         {
-            var dayDto = AnalyzeDay(dt, fp, cfg, tagRoleMap, validTagIds);
+            var dayDto = string.IsNullOrEmpty(fp)
+                ? CreateEmptyDay(dt, cfg)
+                : AnalyzeDay(dt, fp, cfg, tagRoleMap, validTagIds);
             days.Add(dayDto);
             foreach (var kv in dayDto.Totals)
             {
@@ -170,7 +189,22 @@ public sealed class ReportEngine
         }
 
         var inventory = BuildProcessInventory(30, cfg);
-        var untagged = inventory.Where(i => i.Source == "untagged").ToList();
+        // 仅将真正未匹配任何规则且非浏览器的常用软件计入导航红点，避免误扰
+        var untagged = inventory.Where(i => i.Source == "untagged" && !i.IsBrowser && i.TotalMinutes >= 1.0).ToList();
+        var archived = ListArchivedWeeks();
+        var curWeekId = GetIsoWeekId(today);
+        var weekOpts = weeksMap.Reverse().Select(kv =>
+        {
+            var first = kv.Value[0].Date;
+            var last = kv.Value[^1].Date;
+            var prefix = kv.Key == curWeekId ? "本周" : $"{first:MM/dd} – {last:MM/dd}";
+            return new WeekOptionDto
+            {
+                Id = kv.Key,
+                Label = kv.Key == curWeekId ? $"本周 ({first:MM/dd}–{last:MM/dd})" : prefix,
+                Archived = archived.Contains(kv.Key)
+            };
+        }).ToList();
 
         return new DashboardReportDto
         {
@@ -181,7 +215,27 @@ public sealed class ReportEngine
             UntaggedCount = untagged.Count,
             UntaggedTop = untagged.Take(6).ToList(),
             AvailableWeeks = weeksMap.Keys.Reverse().ToList(),
-            ArchivedWeeks = ListArchivedWeeks()
+            WeekOptions = weekOpts,
+            ArchivedWeeks = archived
+        };
+    }
+
+    private static DayReportDto CreateEmptyDay(DateOnly dt, AppConfig cfg)
+    {
+        var totals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in cfg.Tags) totals[t.Id] = 0;
+        return new DayReportDto
+        {
+            Day = dt.ToString("yyyy-MM-dd"),
+            Label = dt.ToString("MM-dd"),
+            Wd = WdNames[(int)dt.DayOfWeek],
+            Totals = totals,
+            IdleMinutes = 0,
+            Switches = 0,
+            MaxStreakMinutes = 0,
+            Hourly = new Dictionary<string, Dictionary<string, double>>(),
+            Timeline = new List<TimeSliceDto>(),
+            TopProcs = new List<ProcStatDto>()
         };
     }
 
@@ -195,8 +249,13 @@ public sealed class ReportEngine
         var events = ReadEventsFromFile(fp);
         var tagSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var hourlySec = new Dictionary<int, Dictionary<string, int>>();
+        // 288 x 5-minute slots for high-resolution 24h clock dial
+        var slotSec = new Dictionary<string, int>?[288];
         var procSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var procTagSec = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+        var procPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bgSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var bgCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
 
         string? confirmedMode = null;
@@ -208,6 +267,17 @@ public sealed class ReportEngine
 
         foreach (var ev in events)
         {
+            if (ev.Type == "app_session")
+            {
+                if (!string.IsNullOrWhiteSpace(ev.Process))
+                {
+                    bgSec[ev.Process] = bgSec.GetValueOrDefault(ev.Process) + ev.DurationSec;
+                    if (ev.Checkpoint != true)
+                        bgCount[ev.Process] = bgCount.GetValueOrDefault(ev.Process) + 1;
+                }
+                continue;
+            }
+
             var res = RuleEngine.ResolveFact(ev, cfg);
             int dur = ev.DurationSec;
 
@@ -232,10 +302,27 @@ public sealed class ReportEngine
                     hourlySec[h] = hMap;
                 }
                 hMap[tid] = hMap.GetValueOrDefault(tid) + dur;
+
+                // Distribute duration across 5-minute clock slots accurately
+                int startSecOfDay = startTs.Hour * 3600 + startTs.Minute * 60 + startTs.Second;
+                int rem = dur;
+                int cur = startSecOfDay;
+                while (rem > 0 && cur < 86400)
+                {
+                    int slotIdx = cur / 300;
+                    int slotEnd = (slotIdx + 1) * 300;
+                    int chunk = Math.Min(rem, slotEnd - cur);
+                    slotSec[slotIdx] ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    slotSec[slotIdx]![tid] = slotSec[slotIdx]!.GetValueOrDefault(tid) + chunk;
+                    cur += chunk;
+                    rem -= chunk;
+                }
             }
 
             var disp = string.IsNullOrWhiteSpace(res.DisplayName) ? ev.Process : res.DisplayName;
             procSec[disp] = procSec.GetValueOrDefault(disp) + dur;
+            if (!string.IsNullOrWhiteSpace(ev.Path) && !procPath.ContainsKey(disp))
+                procPath[disp] = ev.Path;
             if (!procTagSec.TryGetValue(disp, out var ptMap))
             {
                 ptMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -308,8 +395,55 @@ public sealed class ReportEngine
                 {
                     Name = kv.Key,
                     Minutes = Math.Round(kv.Value / 60.0, 1),
-                    TagId = mainTag
+                    TagId = mainTag,
+                    Path = procPath.GetValueOrDefault(kv.Key, "")
                 };
+            })
+            .ToList();
+
+        var timeline = new List<TimeSliceDto>();
+        for (int s = 0; s < 288; s++)
+        {
+            var map = slotSec[s];
+            if (map == null || map.Count == 0) continue;
+            int totalSlot = 0;
+            string domTag = RuleEngine.UntaggedId;
+            int bestVal = -1;
+            foreach (var kv in map)
+            {
+                totalSlot += kv.Value;
+                if (kv.Value > bestVal)
+                {
+                    bestVal = kv.Value;
+                    domTag = kv.Key;
+                }
+            }
+            if (totalSlot < 30) continue;
+            int sm = s * 5;
+            int em = sm + 5;
+            if (timeline.Count > 0 && timeline[^1].EndMin == sm && string.Equals(timeline[^1].TagId, domTag, StringComparison.OrdinalIgnoreCase))
+            {
+                timeline[^1].EndMin = em;
+            }
+            else
+            {
+                timeline.Add(new TimeSliceDto { StartMin = sm, EndMin = em, TagId = domTag });
+            }
+        }
+
+        var aliasMap = (cfg.LifecycleApps ?? new())
+            .Where(r => !string.IsNullOrWhiteSpace(r.Process))
+            .GroupBy(r => r.Process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? r.Process : r.Process + ".exe", StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Alias, StringComparer.OrdinalIgnoreCase);
+
+        var bgSessions = bgSec
+            .OrderByDescending(kv => kv.Value)
+            .Select(kv => new BgSessionStatDto
+            {
+                Process = kv.Key,
+                Name = aliasMap.TryGetValue(kv.Key, out var al) && !string.IsNullOrWhiteSpace(al) ? al : Path.GetFileNameWithoutExtension(kv.Key),
+                Minutes = Math.Round(kv.Value / 60.0, 1),
+                Sessions = Math.Max(1, bgCount.GetValueOrDefault(kv.Key, 0))
             })
             .ToList();
 
@@ -323,6 +457,8 @@ public sealed class ReportEngine
             Switches = switches,
             MaxStreakMinutes = Math.Round(maxStreak / 60.0, 1),
             Hourly = hourlyOut,
+            Timeline = timeline,
+            BgSessions = bgSessions,
             TopProcs = topProcs
         };
     }
@@ -342,6 +478,7 @@ public sealed class ReportEngine
         {
             foreach (var ev in ReadEventsFromFile(fp))
             {
+                if (ev.Type != "focus_span") continue;
                 if (string.IsNullOrWhiteSpace(ev.Process)) continue;
                 if (string.Equals(ev.Process, "IDLE", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(ev.Process, "SYSTEM_OR_DESKTOP", StringComparison.OrdinalIgnoreCase))

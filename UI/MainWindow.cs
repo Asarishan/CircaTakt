@@ -62,7 +62,7 @@ public sealed class MainWindow : Form
         DoubleBuffered = true;
 
         bool isDark = _store.Snapshot().Theme != "light";
-        BackColor = isDark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 243, 243);
+        BackColor = isDark ? Color.FromArgb(22, 22, 24) : Color.FromArgb(245, 245, 247);
 
         // 留 1px 边距供无边框窗体边缘缩放和圆角裁切更干净
         Padding = new Padding(1);
@@ -186,7 +186,7 @@ public sealed class MainWindow : Form
                         break;
                     case "theme":
                         bool dark = val != "light";
-                        BackColor = dark ? Color.FromArgb(28, 28, 28) : Color.FromArgb(243, 243, 243);
+                        BackColor = dark ? Color.FromArgb(22, 22, 24) : Color.FromArgb(245, 245, 247);
                         _webView.DefaultBackgroundColor = BackColor;
                         ApplyDwmChrome(dark);
                         break;
