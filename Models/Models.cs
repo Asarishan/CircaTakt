@@ -220,6 +220,18 @@ public sealed class ProcStatDto
     public string TagId { get; set; } = "untagged";
 }
 
+public sealed class WeekOptionDto
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    [JsonPropertyName("archived")]
+    public bool Archived { get; set; }
+}
+
 public sealed class DashboardReportDto
 {
     [JsonPropertyName("range_label")]
@@ -242,6 +254,9 @@ public sealed class DashboardReportDto
 
     [JsonPropertyName("available_weeks")]
     public List<string> AvailableWeeks { get; set; } = new();
+
+    [JsonPropertyName("week_options")]
+    public List<WeekOptionDto> WeekOptions { get; set; } = new();
 
     [JsonPropertyName("archived_weeks")]
     public List<string> ArchivedWeeks { get; set; } = new();

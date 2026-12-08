@@ -170,7 +170,22 @@ public sealed class ReportEngine
         }
 
         var inventory = BuildProcessInventory(30, cfg);
-        var untagged = inventory.Where(i => i.Source == "untagged").ToList();
+        // 仅将真正未匹配任何规则且非浏览器的常用软件计入导航红点，避免误扰
+        var untagged = inventory.Where(i => i.Source == "untagged" && !i.IsBrowser && i.TotalMinutes >= 1.0).ToList();
+        var archived = ListArchivedWeeks();
+        var curWeekId = GetIsoWeekId(today);
+        var weekOpts = weeksMap.Reverse().Select(kv =>
+        {
+            var first = kv.Value[0].Date;
+            var last = kv.Value[^1].Date;
+            var prefix = kv.Key == curWeekId ? "本周" : $"{first:MM/dd} – {last:MM/dd}";
+            return new WeekOptionDto
+            {
+                Id = kv.Key,
+                Label = kv.Key == curWeekId ? $"本周 ({first:MM/dd}–{last:MM/dd})" : prefix,
+                Archived = archived.Contains(kv.Key)
+            };
+        }).ToList();
 
         return new DashboardReportDto
         {
@@ -181,7 +196,8 @@ public sealed class ReportEngine
             UntaggedCount = untagged.Count,
             UntaggedTop = untagged.Take(6).ToList(),
             AvailableWeeks = weeksMap.Keys.Reverse().ToList(),
-            ArchivedWeeks = ListArchivedWeeks()
+            WeekOptions = weekOpts,
+            ArchivedWeeks = archived
         };
     }
 
