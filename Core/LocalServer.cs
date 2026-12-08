@@ -18,7 +18,7 @@ namespace TimeGrid.Core;
 /// </summary>
 public sealed class LocalServer : IDisposable
 {
-    private const string AppVersion = "0.3.2";
+    private const string AppVersion = "0.3.3";
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -352,6 +352,7 @@ public sealed class LocalServer : IDisposable
                     if (patch.TryGetProperty("auto_archive_weekly", out var v5)) cfg.AutoArchiveWeekly = v5.GetBoolean();
                     if (patch.TryGetProperty("auto_start", out var v6)) cfg.AutoStart = v6.GetBoolean();
                     if (patch.TryGetProperty("close_to_tray", out var v8)) cfg.CloseToTray = v8.GetBoolean();
+                    if (patch.TryGetProperty("ambient_clock_bg", out var v11)) cfg.AmbientClockBg = v11.GetBoolean();
                     if (patch.TryGetProperty("enable_lifecycle_monitor", out var v9)) cfg.EnableLifecycleMonitor = v9.GetBoolean();
                     if (patch.TryGetProperty("update_repo", out var v10) && v10.ValueKind == JsonValueKind.String) cfg.UpdateRepo = v10.GetString()?.Trim() ?? "";
                     if (patch.TryGetProperty("theme", out var v7)) cfg.Theme = v7.GetString() == "dark" ? "dark" : "light";

@@ -126,6 +126,9 @@ public sealed class AppConfig
     [JsonPropertyName("close_to_tray")]
     public bool CloseToTray { get; set; } = true;
 
+    [JsonPropertyName("ambient_clock_bg")]
+    public bool AmbientClockBg { get; set; } = true;
+
     [JsonPropertyName("enable_lifecycle_monitor")]
     public bool EnableLifecycleMonitor { get; set; } = false;
 

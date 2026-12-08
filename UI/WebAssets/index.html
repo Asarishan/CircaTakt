@@ -420,13 +420,43 @@
   }
   .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
 
-  /* 70/30 <-> 30/70 Split Container */
+  /* Frosted Ambient Particle 3-Hand Clock Field (Today View Only) */
+  .ambient-bg-wrap {
+    position: absolute;
+    inset: -16px;
+    z-index: 0;
+    pointer-events: none;
+    display: none;
+    overflow: hidden;
+    -webkit-mask-image: radial-gradient(ellipse 86% 84% at 40% 52%, rgba(0,0,0,0.96) 24%, rgba(0,0,0,0.58) 64%, transparent 100%);
+    mask-image: radial-gradient(ellipse 86% 84% at 40% 52%, rgba(0,0,0,0.96) 24%, rgba(0,0,0,0.58) 64%, transparent 100%);
+  }
+  .card.today-stage-card.ambient-on .ambient-bg-wrap { display: block; }
+  .ambient-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: blur(1.35px);
+    opacity: 0.92;
+  }
+  .ambient-frost-veil {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 75% 75% at 38% 52%, rgba(20, 21, 25, 0.10) 0%, rgba(20, 21, 25, 0.34) 100%);
+    backdrop-filter: blur(0.6px);
+  }
+  :root[data-theme="light"] .ambient-frost-veil {
+    background: radial-gradient(ellipse 75% 75% at 38% 52%, rgba(246, 248, 251, 0.14) 0%, rgba(246, 248, 251, 0.42) 100%);
+  }
+
+  /* 70/30 <-> 40/60 Split Container */
   .today-split {
     flex: 1;
     min-height: 0;
     display: flex;
     width: 100%;
     position: relative;
+    z-index: 3;
     overflow: hidden;
   }
   .split-left {
@@ -1122,6 +1152,10 @@
 
         <!-- Primary Screen Time Card -->
         <div id="hero-card" class="card">
+          <div id="ambient-bg-wrap" class="ambient-bg-wrap" aria-hidden="true">
+            <canvas id="ambient-clock-canvas" class="ambient-canvas"></canvas>
+            <div class="ambient-frost-veil"></div>
+          </div>
           <div class="hero-row">
             <div>
               <div style="display:flex;align-items:center">
@@ -1229,6 +1263,13 @@
               <option value="dark">深色</option>
               <option value="light">浅色</option>
             </select>
+          </div>
+          <div class="set-row">
+            <div>
+              <div class="set-name">今日动态磨砂粒子背景</div>
+              <div class="set-hint">在今日大表盘后呈现磨砂放大三针粒子时钟，随秒轻呼、整分律动</div>
+            </div>
+            <label class="switch"><input id="set-ambient-bg" type="checkbox" checked /><span class="switch-track"></span></label>
           </div>
           <div class="set-row">
             <div class="set-name">开机自动启动</div>
@@ -1483,6 +1524,7 @@
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + tab));
     if (tab === 'apps') loadProcesses();
     if (tab === 'settings') renderSettings();
+    syncAmbientClockBg();
   }
 
   function closeModals() {
@@ -1559,8 +1601,9 @@
     const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
 
-    // Toggle scenic 70/30 <-> 30/70 split stage on Today view; hide horizontal ribbon & bottom apps card
+    // Toggle scenic 70/30 <-> 40/60 split stage & frosted ambient particle clock on Today view
     $('hero-card').classList.toggle('today-stage-card', isTodayView);
+    $('hero-card').classList.toggle('ambient-on', isTodayView && state.config?.ambient_clock_bg !== false);
     $('hero-body').className = isTodayView
       ? `today-split${state.todaySplit === 'apps' ? ' apps-expanded' : ''}`
       : '';
@@ -1702,7 +1745,285 @@
       renderTodayAppDock(days[0]);
     }
     renderBgSessionStrip(days, activeDay);
+    syncAmbientClockBg();
   }
+
+  // ==================== Frosted Ambient Particle 3-Hand Clock Field ====================
+  const ambientEngine = (() => {
+    let rafId = 0;
+    let running = false;
+    let canvas = null, ctx = null;
+    let W = 0, H = 0, dpr = 1;
+    let curCxRatio = 0.35;
+    let lastSec = -1, lastMin = -1;
+    const waves = []; // { r, maxR, speed, width, strength, isMinute }
+
+    // Pre-allocated static particle populations (0 GC per frame)
+    const ringPts = [];
+    for (let i = 0; i < 240; i++) {
+      const a = (i / 240) * Math.PI * 2 + (Math.sin(i * 12.9898) * 0.025);
+      const isHourCluster = (i % 20 === 0 || i % 20 === 1 || i % 20 === 19);
+      const rNorm = 0.91 + (Math.sin(i * 78.233) * 0.5 + 0.5) * (isHourCluster ? 0.14 : 0.09);
+      ringPts.push({
+        a, rNorm,
+        phase: (i * 1.618033) % (Math.PI * 2),
+        size: isHourCluster ? 1.85 : (1.05 + ((i * 37) % 10) * 0.07),
+        baseAlpha: isHourCluster ? 0.34 : 0.17
+      });
+    }
+
+    const fieldPts = [];
+    const GOLDEN = 2.3999632297;
+    for (let i = 0; i < 480; i++) {
+      const t = (i + 0.5) / 480;
+      const a = i * GOLDEN;
+      const rNorm = 0.24 + Math.sqrt(t) * 1.98;
+      fieldPts.push({
+        a, rNorm,
+        phase: (i * 0.731) % (Math.PI * 2),
+        waveFreq: 2 + (i % 4),
+        size: 0.85 + ((i * 19) % 10) * 0.10,
+        baseAlpha: Math.max(0.05, 0.24 - rNorm * 0.085)
+      });
+    }
+
+    function resize() {
+      if (!canvas) return;
+      const rect = canvas.parentElement?.getBoundingClientRect();
+      if (!rect || rect.width < 10 || rect.height < 10) return;
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      W = rect.width;
+      H = rect.height;
+      const nw = Math.round(W * dpr), nh = Math.round(H * dpr);
+      if (canvas.width !== nw || canvas.height !== nh) {
+        canvas.width = nw;
+        canvas.height = nh;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function updateDigitalClock(now) {
+      const el = $('hero-clock-meta');
+      if (!el || state.range !== 'today') return;
+      const timeEl = el.querySelector('.clock-hud-time');
+      if (!timeEl) return;
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const next = `${hh}<span class="clock-hud-dot">.</span>${mm}`;
+      if (timeEl.innerHTML !== next) timeEl.innerHTML = next;
+    }
+
+    function drawFrame(ts) {
+      if (!running) return;
+      rafId = requestAnimationFrame(drawFrame);
+      if (document.hidden || !ctx || W < 10 || H < 10) return;
+
+      const t = ts * 0.001;
+      const now = new Date();
+      const sec = now.getSeconds();
+      const ms = now.getMilliseconds();
+      const min = now.getMinutes();
+      const hr = now.getHours();
+
+      const R = Math.min(W, H) * 0.44;
+      const tgtRatio = state.todaySplit === 'apps' ? 0.17 : 0.36;
+      curCxRatio += (tgtRatio - curCxRatio) * 0.07;
+      const cx = W * curCxRatio;
+      const cy = H * 0.52;
+
+      // Emit 1-second subtle breath & 1-minute strong resonance wave
+      if (lastSec !== -1 && sec !== lastSec) {
+        const isMinPulse = (sec === 0 || (lastMin !== -1 && min !== lastMin));
+        if (isMinPulse) {
+          waves.push({ r: 6, maxR: Math.max(W, H) * 1.15, speed: 300, width: 112, strength: 1.0, isMinute: true, prevT: t });
+          updateDigitalClock(now);
+        } else {
+          waves.push({ r: 16, maxR: R * 2.15, speed: 235, width: 58, strength: 0.36, isMinute: false, prevT: t });
+        }
+        if (waves.length > 6) waves.shift();
+      }
+      lastSec = sec;
+      lastMin = min;
+
+      // Advance active waves
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const w = waves[i];
+        const dt = Math.min(0.05, Math.max(0.001, t - w.prevT));
+        w.prevT = t;
+        w.r += w.speed * dt;
+        if (w.r - w.width > w.maxR) waves.splice(i, 1);
+      }
+
+      const isLight = document.documentElement.dataset.theme === 'light';
+      // Restrained cool silver-cyan / mist-slate palette (never harsh neon)
+      const baseRgb = isLight ? '76, 102, 146' : '138, 178, 214';
+      const pulseRgb = isLight ? '54, 118, 212' : '116, 206, 242';
+      const minRgb = isLight ? '106, 86, 214' : '168, 152, 246';
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Oblique foreshortening echoing the foreground tilted clock plane
+      const tiltY = 0.74;
+      const cosRot = Math.cos(-0.21), sinRot = Math.sin(-0.21);
+      function project(lx, ly) {
+        const rx = lx * cosRot - ly * sinRot;
+        const ry = (lx * sinRot + ly * cosRot) * tiltY;
+        return [cx + rx, cy + ry];
+      }
+
+      // Soft wavefront halo for active minute resonance wave
+      for (let wi = 0; wi < waves.length; wi++) {
+        const w = waves[wi];
+        const prog = w.r / w.maxR;
+        const fade = Math.max(0, 1 - prog);
+        if (fade <= 0.01) continue;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, tiltY);
+        ctx.beginPath();
+        ctx.arc(0, 0, w.r, 0, Math.PI * 2);
+        ctx.strokeStyle = w.isMinute
+          ? `rgba(${pulseRgb}, ${(fade * (isLight ? 0.18 : 0.22)).toFixed(3)})`
+          : `rgba(${baseRgb}, ${(fade * (isLight ? 0.08 : 0.09)).toFixed(3)})`;
+        ctx.lineWidth = w.isMinute ? 2.4 : 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Helper to evaluate combined wave excitation at radial distance d
+      function evalWave(d) {
+        let boost = 0, disp = 0, isMinHit = 0;
+        for (let wi = 0; wi < waves.length; wi++) {
+          const w = waves[wi];
+          const dist = Math.abs(d - w.r);
+          if (dist < w.width) {
+            const bell = Math.cos((dist / w.width) * Math.PI * 0.5);
+            const progFade = Math.max(0, 1 - w.r / w.maxR);
+            const e = bell * bell * w.strength * (0.35 + 0.65 * progFade);
+            boost += e;
+            disp += e * (w.isMinute ? 9.5 : 3.0);
+            if (w.isMinute) isMinHit = Math.max(isMinHit, e);
+          }
+        }
+        return [boost, disp, isMinHit];
+      }
+
+      // 1) Outer Diffusing Particle Wave Field
+      for (let i = 0; i < fieldPts.length; i++) {
+        const p = fieldPts[i];
+        const drift = Math.sin(t * 0.55 + p.phase) * 5.5 + Math.cos(p.a * p.waveFreq - t * 0.35) * 4.0;
+        const baseD = p.rNorm * R + drift;
+        const [boost, disp, isMinHit] = evalWave(baseD);
+        const d = baseD + disp;
+        const [px, py] = project(Math.cos(p.a) * d, Math.sin(p.a) * d);
+        if (px < -10 || px > W + 10 || py < -10 || py > H + 10) continue;
+
+        const alpha = Math.min(isLight ? 0.55 : 0.68, p.baseAlpha + boost * (isLight ? 0.28 : 0.38));
+        const rad = p.size + boost * 1.15;
+        ctx.fillStyle = isMinHit > 0.15
+          ? `rgba(${pulseRgb}, ${alpha.toFixed(3)})`
+          : `rgba(${baseRgb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2) Condensed Enlarged Ghost Clock Ring
+      for (let i = 0; i < ringPts.length; i++) {
+        const p = ringPts[i];
+        const baseD = p.rNorm * R + Math.sin(t * 0.9 + p.phase) * 2.2;
+        const [boost, disp, isMinHit] = evalWave(baseD);
+        const d = baseD + disp * 0.75;
+        const [px, py] = project(Math.cos(p.a) * d, Math.sin(p.a) * d);
+        const alpha = Math.min(isLight ? 0.58 : 0.72, p.baseAlpha + boost * 0.36);
+        const rad = p.size + boost * 0.95;
+        ctx.fillStyle = isMinHit > 0.15
+          ? `rgba(${pulseRgb}, ${alpha.toFixed(3)})`
+          : `rgba(${baseRgb}, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3) Real 3-Hand Clock Condensed From Particles (Hour, Minute, Second)
+      // Smooth elastic settle on each 1-second tick for crisp horological feel
+      const tickEase = Math.min(1, ms / 180);
+      const smoothSec = sec + (1 - Math.pow(1 - tickEase, 3)) * 0.12;
+      const secAngle = ((smoothSec / 60) * Math.PI * 2) - Math.PI / 2;
+      const minAngle = (((min + sec / 60) / 60) * Math.PI * 2) - Math.PI / 2;
+      const hrAngle = ((((hr % 12) + min / 60) / 12) * Math.PI * 2) - Math.PI / 2;
+
+      function drawParticleHand(angle, length, count, spread, size, colRgb, alphaBase) {
+        const ca = Math.cos(angle), sa = Math.sin(angle);
+        const perpX = -sa, perpY = ca;
+        for (let i = 0; i < count; i++) {
+          const frac = (i + 1) / count;
+          const dist = 14 + frac * length;
+          const jitter = Math.sin(i * 19.37 + t * 1.4) * spread * (1 - frac * 0.45);
+          const [boost, disp] = evalWave(dist);
+          const d = dist + disp * 0.35;
+          const [px, py] = project(ca * d + perpX * jitter, sa * d + perpY * jitter);
+          const a = Math.min(0.82, alphaBase * (0.45 + 0.55 * frac) + boost * 0.28);
+          ctx.fillStyle = `rgba(${colRgb}, ${a.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(px, py, size * (1.15 - frac * 0.35) + boost * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      drawParticleHand(hrAngle, R * 0.52, 28, 3.2, 1.9, baseRgb, isLight ? 0.34 : 0.42);
+      drawParticleHand(minAngle, R * 0.78, 42, 2.5, 1.65, baseRgb, isLight ? 0.38 : 0.48);
+      drawParticleHand(secAngle, R * 0.94, 46, 1.5, 1.35, minRgb, isLight ? 0.46 : 0.58);
+
+      // Subtle luminous breathing node at the tip of the real second hand
+      const breath = Math.max(0, 1 - ms / 750);
+      const [tipX, tipY] = project(Math.cos(secAngle) * (R * 0.95), Math.sin(secAngle) * (R * 0.95));
+      ctx.fillStyle = `rgba(${pulseRgb}, ${(0.22 + breath * 0.42).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, 2.2 + breath * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    let ro = null;
+
+    return {
+      start() {
+        canvas = $('ambient-clock-canvas');
+        if (!canvas) return;
+        ctx = canvas.getContext('2d');
+        resize();
+        if (running) return;
+        running = true;
+        lastSec = new Date().getSeconds();
+        lastMin = new Date().getMinutes();
+        window.addEventListener('resize', resize);
+        if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+          ro = new ResizeObserver(resize);
+          ro.observe(canvas.parentElement);
+        }
+        rafId = requestAnimationFrame(drawFrame);
+      },
+      stop() {
+        if (!running) return;
+        running = false;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        window.removeEventListener('resize', resize);
+        if (ro) { ro.disconnect(); ro = null; }
+        waves.length = 0;
+      }
+    };
+  })();
+
+  function syncAmbientClockBg() {
+    const enabled = state.tab === 'overview' && state.range === 'today' && state.config?.ambient_clock_bg !== false;
+    $('hero-card')?.classList.toggle('ambient-on', enabled);
+    if (enabled) ambientEngine.start();
+    else ambientEngine.stop();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) ambientEngine.stop();
+    else syncAmbientClockBg();
+  });
 
   function renderBgSessionStrip(days, activeDay) {
     const strip = $('bg-strip');
@@ -3033,6 +3354,7 @@
   async function renderSettings() {
     const c = state.config; if (!c) return;
     $('set-theme').value = c.theme === 'light' ? 'light' : 'dark';
+    $('set-ambient-bg').checked = c.ambient_clock_bg !== false;
     $('set-autostart').checked = !!c.auto_start;
     $('set-close-tray').checked = c.close_to_tray !== false;
     $('set-autoarchive').checked = !!c.auto_archive_weekly;
@@ -3198,6 +3520,7 @@
   $('proc-search').oninput = e => { state.procSearch = e.target.value; renderProcessList(); };
 
   $('set-theme').onchange = e => savePatch({ theme: e.target.value });
+  $('set-ambient-bg').onchange = e => savePatch({ ambient_clock_bg: e.target.checked });
   $('set-autostart').onchange = e => savePatch({ auto_start: e.target.checked });
   $('set-close-tray').onchange = e => savePatch({ close_to_tray: e.target.checked });
   $('set-autoarchive').onchange = e => savePatch({ auto_archive_weekly: e.target.checked });
