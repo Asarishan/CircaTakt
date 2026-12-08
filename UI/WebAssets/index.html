@@ -899,6 +899,34 @@
   .set-name { font-size: 13.5px; font-weight: 400; color: var(--text); }
   .set-hint { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 
+  .set-subpanel {
+    padding: 12px 18px 14px;
+    background: rgba(255, 255, 255, 0.015);
+    border-top: 1px solid var(--hairline);
+  }
+  :root[data-theme="light"] .set-subpanel { background: var(--surface-2); }
+  .watch-chip-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .watch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 7px 10px; border-radius: 8px; background: var(--surface-2);
+  }
+  :root[data-theme="light"] .watch-row { background: var(--surface); }
+  .ver-pill {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    color: var(--accent); background: var(--nav-active-bg);
+    border-radius: 99px; padding: 1px 8px; margin-left: 8px;
+  }
+  .bg-strip {
+    display: none; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-2);
+    margin: -6px 0 14px; padding: 0 2px;
+  }
+  .bg-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface); border-radius: 99px;
+    padding: 4px 11px; font-size: 12px; color: var(--text);
+  }
+
   /* Apple Switch */
   .switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; cursor: pointer; display: inline-block; }
   .switch input { opacity: 0; width: 0; height: 0; }
@@ -1124,6 +1152,8 @@
           <div id="cat-summary" class="cat-summary"></div>
         </div>
 
+        <div id="bg-strip" class="bg-strip"></div>
+
         <!-- Middle Row: Category Trend Curve (Left) + Dual Concentric Share Ring (Right) -->
         <div id="mid-row" class="mid-row">
           <div id="trend-card" class="card">
@@ -1240,6 +1270,24 @@
               <option value="off">仅按当前窗口</option>
             </select>
           </div>
+          <div class="set-row">
+            <div>
+              <div class="set-name">监控指定后台程序的开关</div>
+              <div class="set-hint">适用于番茄钟、白噪音等在后台运行的伴随软件，不重复计入前台总时长</div>
+            </div>
+            <label class="switch"><input id="set-lifecycle" type="checkbox" /><span class="switch-track"></span></label>
+          </div>
+          <div id="lifecycle-panel" class="set-subpanel" style="display:none">
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+              <select id="lc-running-pick" style="min-width:165px">
+                <option value="">从当前打开的软件选择...</option>
+              </select>
+              <input id="lc-proc" type="text" placeholder="或输入程序名（如 ChillWithYou.exe）" style="flex:1;min-width:170px" />
+              <input id="lc-alias" type="text" placeholder="显示名称（可选）" style="width:130px" />
+              <button id="btn-add-lc" class="btn btn-accent" type="button">添加</button>
+            </div>
+            <div id="lc-list" class="watch-chip-list"></div>
+          </div>
         </div>
 
         <div class="set-group-title">数据存储</div>
@@ -1254,6 +1302,27 @@
               <button id="btn-reset-dir" class="btn" style="display:none">恢复默认</button>
               <button class="btn" onclick="openFolder('data')">打开</button>
             </div>
+          </div>
+        </div>
+
+        <div class="set-group-title">关于与更新</div>
+        <div class="set-card">
+          <div class="set-row">
+            <div>
+              <div class="set-name">TimeGrid<span id="about-ver" class="ver-pill num">v0.3.0</span></div>
+              <div id="update-status" class="set-hint">纯本地运行，仅在手动点击检查时访问更新源</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+              <a id="update-link" class="btn btn-accent" href="#" target="_blank" style="display:none;text-decoration:none">前往下载</a>
+              <button id="btn-check-update" class="btn" type="button">检查更新</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <div>
+              <div class="set-name">更新源仓库</div>
+              <div class="set-hint">GitHub 仓库（格式 owner/repo），留空时不发起任何网络请求</div>
+            </div>
+            <input id="set-update-repo" type="text" placeholder="例如 username/TimeGrid" style="width:210px" />
           </div>
         </div>
 
@@ -1632,6 +1701,34 @@
     } else {
       renderTodayAppDock(days[0]);
     }
+    renderBgSessionStrip(days, activeDay);
+  }
+
+  function renderBgSessionStrip(days, activeDay) {
+    const strip = $('bg-strip');
+    if (!state.config?.enable_lifecycle_monitor) {
+      strip.style.display = 'none';
+      return;
+    }
+    const targetDays = activeDay ? [activeDay] : days;
+    const agg = {};
+    targetDays.forEach(d => (d.bg_sessions || []).forEach(s => {
+      if (!agg[s.process]) agg[s.process] = { name: s.name, process: s.process, minutes: 0, sessions: 0 };
+      agg[s.process].minutes += s.minutes;
+      agg[s.process].sessions += s.sessions;
+    }));
+    const list = Object.values(agg).sort((a, b) => b.minutes - a.minutes);
+    const liveSet = new Set((state.status?.active_bg_processes || []).map(x => x.toLowerCase()));
+    if (!list.length && !liveSet.size) {
+      strip.style.display = 'none';
+      return;
+    }
+    strip.style.display = 'flex';
+    const items = list.length ? list.map(s => {
+      const live = liveSet.has(s.process.toLowerCase());
+      return `<span class="bg-pill"><span class="dot" style="background:${live ? 'var(--success)' : 'var(--accent)'}"></span><span>${s.name}</span><span class="caption num">${fmtShort(s.minutes)} · ${s.sessions} 次</span></span>`;
+    }).join('') : [...liveSet].map(p => `<span class="bg-pill"><span class="dot" style="background:var(--success)"></span><span>${cleanAppTitle(p)}</span><span class="caption">运行中</span></span>`).join('');
+    strip.innerHTML = `<span>后台伴随</span>${items}`;
   }
 
   function cleanAppTitle(name) {
@@ -2933,7 +3030,7 @@
     });
   }
 
-  function renderSettings() {
+  async function renderSettings() {
     const c = state.config; if (!c) return;
     $('set-theme').value = c.theme === 'light' ? 'light' : 'dark';
     $('set-autostart').checked = !!c.auto_start;
@@ -2941,10 +3038,49 @@
     $('set-autoarchive').checked = !!c.auto_archive_weekly;
     $('set-presets').checked = !!c.use_builtin_presets;
     $('set-override-mode').value = c.parallel_override_mode || (c.browser_context_override ? 'browser' : 'off');
+    $('set-lifecycle').checked = !!c.enable_lifecycle_monitor;
+    $('lifecycle-panel').style.display = c.enable_lifecycle_monitor ? 'block' : 'none';
+    $('set-update-repo').value = c.update_repo || '';
+    $('about-ver').textContent = 'v' + (state.status?.version || '0.3.0');
     $('set-idle-min').value = Math.round((c.idle_threshold_seconds || 300) / 60);
     $('set-poll-sec').value = c.poll_interval_seconds || 5;
     $('data-dir-path').textContent = state.status?.data_dir || '';
     $('btn-reset-dir').style.display = state.status?.is_custom_data_dir ? 'inline-flex' : 'none';
+
+    if (c.enable_lifecycle_monitor) {
+      renderLifecycleList();
+      try {
+        const running = await api('/api/running-processes');
+        $('lc-running-pick').innerHTML = `<option value="">从当前打开的软件选择...</option>` +
+          running.map(r => `<option value="${r}">${cleanAppTitle(r)} (${r})</option>`).join('');
+      } catch {}
+    }
+  }
+
+  function renderLifecycleList() {
+    const rules = state.config?.lifecycle_apps || [];
+    const liveSet = new Set((state.status?.active_bg_processes || []).map(x => x.toLowerCase()));
+    if (!rules.length) {
+      $('lc-list').innerHTML = `<div class="caption">尚未添加后台监控程序</div>`;
+      return;
+    }
+    $('lc-list').innerHTML = rules.map(r => {
+      const live = liveSet.has((r.process || '').toLowerCase());
+      return `<div class="watch-row">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <span class="dot" style="background:${live ? 'var(--success)' : 'var(--text-3)'}"></span>
+          <span style="font-size:13px;font-weight:500">${r.alias || cleanAppTitle(r.process)}</span>
+          <span class="caption num">${r.process}</span>
+          ${live ? `<span class="caption" style="color:var(--success)">运行中</span>` : ''}
+        </div>
+        <button class="icon-btn del lc-del" data-id="${r.id}" title="移除">✕</button>
+      </div>`;
+    }).join('');
+    $('lc-list').querySelectorAll('.lc-del').forEach(b => b.onclick = async () => {
+      await api(`/api/lifecycle-apps?id=${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
+      toast('已移除后台监控');
+      await loadAll();
+    });
   }
 
   async function savePatch(patch, msg) {
@@ -3067,6 +3203,42 @@
   $('set-autoarchive').onchange = e => savePatch({ auto_archive_weekly: e.target.checked });
   $('set-presets').onchange = e => savePatch({ use_builtin_presets: e.target.checked });
   $('set-override-mode').onchange = e => savePatch({ parallel_override_mode: e.target.value });
+  $('set-lifecycle').onchange = e => savePatch({ enable_lifecycle_monitor: e.target.checked }, e.target.checked ? '已开启后台程序开关监控' : '已关闭后台程序开关监控');
+  $('lc-running-pick').onchange = e => {
+    if (!e.target.value) return;
+    $('lc-proc').value = e.target.value;
+    if (!$('lc-alias').value.trim()) $('lc-alias').value = cleanAppTitle(e.target.value);
+  };
+  $('btn-add-lc').onclick = async () => {
+    const proc = $('lc-proc').value.trim();
+    if (!proc) return;
+    await api('/api/lifecycle-apps', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ process: proc, alias: $('lc-alias').value.trim() })
+    });
+    $('lc-proc').value = ''; $('lc-alias').value = ''; $('lc-running-pick').value = '';
+    toast('已添加后台监控程序');
+    await loadAll();
+  };
+  $('set-update-repo').onchange = e => savePatch({ update_repo: e.target.value.trim() }, '已保存更新源');
+  $('btn-check-update').onclick = async () => {
+    const btn = $('btn-check-update');
+    const st = $('update-status');
+    const link = $('update-link');
+    btn.disabled = true; btn.textContent = '检查中...'; link.style.display = 'none';
+    try {
+      const res = await api('/api/check-update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      st.textContent = res.message || '检查完成';
+      if (res.has_update && res.release_url) {
+        link.href = res.release_url;
+        link.style.display = 'inline-flex';
+      }
+    } catch {
+      st.textContent = '检查更新失败';
+    } finally {
+      btn.disabled = false; btn.textContent = '检查更新';
+    }
+  };
   $('set-idle-min').onchange = e => savePatch({ idle_threshold_seconds: Math.max(1, Number(e.target.value) || 5) * 60 });
   $('set-poll-sec').onchange = e => savePatch({ poll_interval_seconds: Math.max(2, Number(e.target.value) || 5) });
 

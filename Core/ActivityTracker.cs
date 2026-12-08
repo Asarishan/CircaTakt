@@ -26,8 +26,13 @@ public sealed class ActivityTracker : IDisposable
     private List<string> _currentParallel = new();
     private DateTimeOffset? _currentStart;
     private string _lastCheckedDay = "";
+    private readonly Dictionary<string, DateTimeOffset> _activeBgSessions = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsPaused => _paused;
+    public IReadOnlyList<string> ActiveBgProcesses
+    {
+        get { lock (_logLock) { return _activeBgSessions.Keys.ToList(); } }
+    }
     public string LiveProcess => _paused ? "PAUSED" : _currentProcess;
     public string LivePath => _paused ? "" : _currentPath;
     public string LiveTagId
@@ -68,7 +73,9 @@ public sealed class ActivityTracker : IDisposable
         if (_paused == pause) return;
         if (pause)
         {
-            FlushCurrentSpan(DateTimeOffset.Now, checkpoint: false);
+            var now = DateTimeOffset.Now;
+            FlushCurrentSpan(now, checkpoint: false);
+            FlushAllBgSessions(now, checkpoint: false);
             _currentProcess = "";
             _currentPath = "";
             _currentParallel = new();
@@ -133,7 +140,9 @@ public sealed class ActivityTracker : IDisposable
             }
         }
 
-        FlushCurrentSpan(DateTimeOffset.Now, checkpoint: false);
+        var endNow = DateTimeOffset.Now;
+        FlushCurrentSpan(endNow, checkpoint: false);
+        FlushAllBgSessions(endNow, checkpoint: false);
     }
 
     private void SampleOnce(DateTimeOffset now, AppConfig cfg, int pollSec)
@@ -199,6 +208,88 @@ public sealed class ActivityTracker : IDisposable
                 _currentStart = now;
             }
         }
+
+        // 可选：后台伴随程序开关监控（默认关闭）
+        PollLifecycleWatches(now, cfg);
+    }
+
+    private static string NormalizeExeKey(string proc)
+    {
+        var s = (proc ?? "").Trim();
+        if (s.Length == 0) return "";
+        return s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? s : s + ".exe";
+    }
+
+    private void PollLifecycleWatches(DateTimeOffset now, AppConfig cfg)
+    {
+        if (!cfg.EnableLifecycleMonitor || cfg.LifecycleApps == null || cfg.LifecycleApps.Count == 0)
+        {
+            if (_activeBgSessions.Count > 0) FlushAllBgSessions(now, checkpoint: false);
+            return;
+        }
+
+        var running = Win32Interop.GetRunningProcessNames();
+        var watchedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var rule in cfg.LifecycleApps)
+        {
+            var key = NormalizeExeKey(rule.Process);
+            if (string.IsNullOrEmpty(key)) continue;
+            watchedKeys.Add(key);
+
+            bool isUp = running.Contains(key);
+            if (isUp)
+            {
+                if (!_activeBgSessions.TryGetValue(key, out var startTs))
+                {
+                    _activeBgSessions[key] = now;
+                }
+                else
+                {
+                    int elapsed = (int)Math.Round((now - startTs).TotalSeconds);
+                    if (elapsed >= 300) // 每 5 分钟落盘检查点，防意外断电丢数据
+                    {
+                        WriteBgSession(key, startTs, now, checkpoint: true);
+                        _activeBgSessions[key] = now;
+                    }
+                }
+            }
+            else if (_activeBgSessions.Remove(key, out var startTs))
+            {
+                WriteBgSession(key, startTs, now, checkpoint: false);
+            }
+        }
+
+        // 清理已从列表移除但仍在内存跟踪的会话
+        foreach (var stale in _activeBgSessions.Keys.Where(k => !watchedKeys.Contains(k)).ToList())
+        {
+            if (_activeBgSessions.Remove(stale, out var startTs))
+                WriteBgSession(stale, startTs, now, checkpoint: false);
+        }
+    }
+
+    private void FlushAllBgSessions(DateTimeOffset now, bool checkpoint)
+    {
+        foreach (var kv in _activeBgSessions.ToList())
+        {
+            WriteBgSession(kv.Key, kv.Value, now, checkpoint);
+        }
+        if (!checkpoint) _activeBgSessions.Clear();
+    }
+
+    private void WriteBgSession(string procKey, DateTimeOffset startTs, DateTimeOffset endTs, bool checkpoint)
+    {
+        int dur = (int)Math.Round((endTs - startTs).TotalSeconds);
+        if (dur < 5) return;
+        WriteEvent(new FactEvent
+        {
+            Type = "app_session",
+            Start = startTs.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+            End = endTs.ToString("yyyy-MM-ddTHH:mm:sszzz"),
+            DurationSec = dur,
+            Process = procKey,
+            Checkpoint = checkpoint ? true : null
+        }, startTs);
     }
 
     private void FlushCurrentSpan(DateTimeOffset now, bool checkpoint, int minSec = 1)

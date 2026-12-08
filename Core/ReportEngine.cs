@@ -99,7 +99,7 @@ public sealed class ReportEngine
             try
             {
                 var ev = JsonSerializer.Deserialize<FactEvent>(line, JsonOpts);
-                if (ev != null && ev.Type == "focus_span" && ev.DurationSec > 0)
+                if (ev != null && (ev.Type == "focus_span" || ev.Type == "app_session") && ev.DurationSec > 0)
                 {
                     list.Add(ev);
                 }
@@ -254,6 +254,8 @@ public sealed class ReportEngine
         var procSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var procTagSec = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
         var procPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bgSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var bgCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
 
         string? confirmedMode = null;
@@ -265,6 +267,17 @@ public sealed class ReportEngine
 
         foreach (var ev in events)
         {
+            if (ev.Type == "app_session")
+            {
+                if (!string.IsNullOrWhiteSpace(ev.Process))
+                {
+                    bgSec[ev.Process] = bgSec.GetValueOrDefault(ev.Process) + ev.DurationSec;
+                    if (ev.Checkpoint != true)
+                        bgCount[ev.Process] = bgCount.GetValueOrDefault(ev.Process) + 1;
+                }
+                continue;
+            }
+
             var res = RuleEngine.ResolveFact(ev, cfg);
             int dur = ev.DurationSec;
 
@@ -418,6 +431,22 @@ public sealed class ReportEngine
             }
         }
 
+        var aliasMap = (cfg.LifecycleApps ?? new())
+            .Where(r => !string.IsNullOrWhiteSpace(r.Process))
+            .GroupBy(r => r.Process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? r.Process : r.Process + ".exe", StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Alias, StringComparer.OrdinalIgnoreCase);
+
+        var bgSessions = bgSec
+            .OrderByDescending(kv => kv.Value)
+            .Select(kv => new BgSessionStatDto
+            {
+                Process = kv.Key,
+                Name = aliasMap.TryGetValue(kv.Key, out var al) && !string.IsNullOrWhiteSpace(al) ? al : Path.GetFileNameWithoutExtension(kv.Key),
+                Minutes = Math.Round(kv.Value / 60.0, 1),
+                Sessions = Math.Max(1, bgCount.GetValueOrDefault(kv.Key, 0))
+            })
+            .ToList();
+
         return new DayReportDto
         {
             Day = dt.ToString("yyyy-MM-dd"),
@@ -429,6 +458,7 @@ public sealed class ReportEngine
             MaxStreakMinutes = Math.Round(maxStreak / 60.0, 1),
             Hourly = hourlyOut,
             Timeline = timeline,
+            BgSessions = bgSessions,
             TopProcs = topProcs
         };
     }
@@ -448,6 +478,7 @@ public sealed class ReportEngine
         {
             foreach (var ev in ReadEventsFromFile(fp))
             {
+                if (ev.Type != "focus_span") continue;
                 if (string.IsNullOrWhiteSpace(ev.Process)) continue;
                 if (string.Equals(ev.Process, "IDLE", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(ev.Process, "SYSTEM_OR_DESKTOP", StringComparison.OrdinalIgnoreCase))

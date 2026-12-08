@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
@@ -17,6 +18,9 @@ namespace TimeGrid.Core;
 /// </summary>
 public sealed class LocalServer : IDisposable
 {
+    private const string AppVersion = "0.3.0";
+    private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true
@@ -142,12 +146,122 @@ public sealed class LocalServer : IDisposable
                     live_process = _tracker.LiveProcess,
                     live_path = _tracker.LivePath,
                     live_tag_id = _tracker.LiveTagId,
+                    active_bg_processes = _tracker.ActiveBgProcesses,
                     data_dir = _store.DataDir,
                     default_data_dir = _store.DefaultDataDir,
                     is_custom_data_dir = _store.IsCustomDataDir,
                     reports_dir = _store.ReportsDir,
-                    version = "0.2.0"
+                    version = AppVersion
                 });
+                return;
+            }
+
+            if (method == "GET" && path == "/api/running-processes")
+            {
+                var cfg = _store.Snapshot();
+                var ignore = new HashSet<string>(cfg.SystemIgnore, StringComparer.OrdinalIgnoreCase);
+                var running = Win32Interop.GetVisibleGuiProcesses()
+                    .Select(p => p.ExeName)
+                    .Where(e => !string.IsNullOrWhiteSpace(e) && !ignore.Contains(e))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(e => e, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                await WriteJsonAsync(res, running);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/lifecycle-apps")
+            {
+                var body = await ReadJsonBodyAsync<LifecycleWatchRule>(req);
+                if (body != null && !string.IsNullOrWhiteSpace(body.Process))
+                {
+                    var procName = body.Process.Trim();
+                    if (!procName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) procName += ".exe";
+                    var alias = string.IsNullOrWhiteSpace(body.Alias) ? Path.GetFileNameWithoutExtension(procName) : body.Alias.Trim();
+                    _store.Update(cfg =>
+                    {
+                        cfg.LifecycleApps ??= new();
+                        cfg.LifecycleApps.RemoveAll(r => string.Equals(r.Process, procName, StringComparison.OrdinalIgnoreCase));
+                        cfg.LifecycleApps.Add(new LifecycleWatchRule
+                        {
+                            Id = Guid.NewGuid().ToString("N")[..8],
+                            Process = procName,
+                            Alias = alias
+                        });
+                    });
+                }
+                await WriteJsonAsync(res, _store.Snapshot().LifecycleApps);
+                return;
+            }
+
+            if (method == "DELETE" && path == "/api/lifecycle-apps")
+            {
+                var id = req.QueryString["id"] ?? "";
+                _store.Update(cfg => cfg.LifecycleApps?.RemoveAll(r => r.Id == id));
+                await WriteJsonAsync(res, _store.Snapshot().LifecycleApps);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/check-update")
+            {
+                var cfg = _store.Snapshot();
+                var repo = (cfg.UpdateRepo ?? "").Trim().Trim('/');
+                if (string.IsNullOrWhiteSpace(repo) || !repo.Contains('/'))
+                {
+                    await WriteJsonAsync(res, new
+                    {
+                        ok = true,
+                        configured = false,
+                        current_version = AppVersion,
+                        has_update = false,
+                        message = $"当前版本 v{AppVersion}（尚未配置更新仓库，未发起联网）"
+                    });
+                    return;
+                }
+                try
+                {
+                    using var reqMsg = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repo}/releases/latest");
+                    reqMsg.Headers.TryAddWithoutValidation("User-Agent", $"TimeGrid/{AppVersion}");
+                    reqMsg.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+                    using var resp = await UpdateHttp.SendAsync(reqMsg);
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        await WriteJsonAsync(res, new
+                        {
+                            ok = false,
+                            configured = true,
+                            current_version = AppVersion,
+                            has_update = false,
+                            message = $"检查失败（HTTP {(int)resp.StatusCode}），请确认仓库地址或稍后再试"
+                        });
+                        return;
+                    }
+                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                    var tag = doc.RootElement.TryGetProperty("tag_name", out var tEl) ? (tEl.GetString() ?? "").TrimStart('v', 'V') : AppVersion;
+                    var url = doc.RootElement.TryGetProperty("html_url", out var uEl) ? (uEl.GetString() ?? "") : $"https://github.com/{repo}/releases";
+                    bool newer = Version.TryParse(tag, out var vNew) && Version.TryParse(AppVersion, out var vCur) && vNew > vCur;
+                    await WriteJsonAsync(res, new
+                    {
+                        ok = true,
+                        configured = true,
+                        current_version = AppVersion,
+                        latest_version = tag,
+                        has_update = newer,
+                        release_url = url,
+                        message = newer ? $"发现新版本 v{tag}" : $"当前已是最新版本 v{AppVersion}"
+                    });
+                }
+                catch
+                {
+                    await WriteJsonAsync(res, new
+                    {
+                        ok = false,
+                        configured = true,
+                        current_version = AppVersion,
+                        has_update = false,
+                        message = "无法连接更新服务器，请检查网络或仓库地址"
+                    });
+                }
                 return;
             }
 
@@ -238,6 +352,8 @@ public sealed class LocalServer : IDisposable
                     if (patch.TryGetProperty("auto_archive_weekly", out var v5)) cfg.AutoArchiveWeekly = v5.GetBoolean();
                     if (patch.TryGetProperty("auto_start", out var v6)) cfg.AutoStart = v6.GetBoolean();
                     if (patch.TryGetProperty("close_to_tray", out var v8)) cfg.CloseToTray = v8.GetBoolean();
+                    if (patch.TryGetProperty("enable_lifecycle_monitor", out var v9)) cfg.EnableLifecycleMonitor = v9.GetBoolean();
+                    if (patch.TryGetProperty("update_repo", out var v10) && v10.ValueKind == JsonValueKind.String) cfg.UpdateRepo = v10.GetString()?.Trim() ?? "";
                     if (patch.TryGetProperty("theme", out var v7)) cfg.Theme = v7.GetString() == "dark" ? "dark" : "light";
                 });
                 await WriteJsonAsync(res, _store.Snapshot());
