@@ -1,0 +1,1382 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TimeGrid</title>
+<style>
+  :root {
+    --bg: #1C1C1C;
+    --sidebar: #1C1C1C;
+    --card: #272727;
+    --card-hover: #2E2E2E;
+    --card-subtle: #232323;
+    --border: rgba(255, 255, 255, 0.065);
+    --border-strong: rgba(255, 255, 255, 0.12);
+    --fg: #F3F3F3;
+    --muted: #9D9D9D;
+    --muted-2: #767676;
+    --accent: #60CDFF;
+    --accent-solid: #4CC2FF;
+    --accent-fg: #0D1B24;
+    --nav-hover: rgba(255, 255, 255, 0.05);
+    --nav-active: rgba(255, 255, 255, 0.075);
+    --input-bg: #2D2D2D;
+    --danger: #F1707A;
+    --success: #54D196;
+    --font: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  }
+
+  :root[data-theme="light"] {
+    --bg: #F3F3F3;
+    --sidebar: #F3F3F3;
+    --card: #FFFFFF;
+    --card-hover: #FAFAFA;
+    --card-subtle: #F7F7F7;
+    --border: rgba(0, 0, 0, 0.065);
+    --border-strong: rgba(0, 0, 0, 0.12);
+    --fg: #1A1A1A;
+    --muted: #606060;
+    --muted-2: #8A8A8A;
+    --accent: #0067C0;
+    --accent-solid: #0067C0;
+    --accent-fg: #FFFFFF;
+    --nav-hover: rgba(0, 0, 0, 0.04);
+    --nav-active: rgba(0, 0, 0, 0.06);
+    --input-bg: #FFFFFF;
+    --danger: #C42B1C;
+    --success: #0F7B4E;
+  }
+
+  * { box-sizing: border-box; user-select: none; }
+  input, select, .selectable { user-select: text; }
+
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: var(--font); font-size: 13px; line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* Full App Shell */
+  .shell {
+    display: flex; flex-direction: column; width: 100%; height: 100vh;
+    background: var(--bg);
+  }
+
+  /* Custom Frameless Titlebar (Win11 Fluent style) */
+  .titlebar {
+    height: 38px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg);
+    padding-left: 14px;
+  }
+  .titlebar-drag {
+    flex: 1; height: 100%; display: flex; align-items: center; gap: 10px;
+    cursor: default;
+  }
+  .app-icon {
+    width: 16px; height: 16px; border-radius: 3px; overflow: hidden;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1.5px;
+    padding: 1.5px; background: var(--card); border: 1px solid var(--border-strong);
+  }
+  .app-title { font-size: 12px; font-weight: 500; color: var(--fg); opacity: 0.92; letter-spacing: 0.01em; }
+  .win-controls { display: flex; height: 100%; }
+  .win-btn {
+    width: 46px; height: 100%; border: none; background: transparent; color: var(--fg);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background .1s;
+  }
+  .win-btn:hover { background: var(--nav-hover); }
+  .win-btn.close:hover { background: #C42B1C; color: #FFFFFF; }
+  .win-btn svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 1.25; fill: none; }
+
+  /* Main Body: Sidebar + Scrollable Content */
+  .workspace {
+    flex: 1; min-height: 0; display: flex;
+  }
+
+  /* Left Fluent Sidebar */
+  .sidebar {
+    width: 232px; flex-shrink: 0;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 6px 12px 14px;
+    background: var(--sidebar);
+  }
+  .sidebar-search {
+    position: relative; margin-bottom: 12px;
+  }
+  .sidebar-search input {
+    width: 100%; height: 32px;
+    background: var(--input-bg); color: var(--fg);
+    border: 1px solid var(--border-strong);
+    border-bottom: 1.5px solid var(--border-strong);
+    border-radius: 5px; padding: 0 30px 0 11px;
+    font-size: 12px; font-family: inherit; outline: none;
+    transition: border-color .15s;
+  }
+  .sidebar-search input:focus { border-bottom-color: var(--accent); }
+  .sidebar-search input::placeholder { color: var(--muted-2); }
+  .sidebar-search svg {
+    position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+    width: 14px; height: 14px; stroke: var(--muted); fill: none; stroke-width: 1.6; pointer-events: none;
+  }
+
+  .nav-list { display: flex; flex-direction: column; gap: 3px; }
+  .nav-sep { height: 1px; background: var(--border); margin: 8px 6px; }
+  .nav-item {
+    position: relative; height: 36px; width: 100%;
+    border: none; background: transparent; color: var(--fg);
+    border-radius: 5px; padding: 0 12px;
+    display: flex; align-items: center; gap: 11px;
+    font-size: 13px; font-weight: 400; cursor: pointer; text-align: left;
+    transition: background .12s;
+  }
+  .nav-item:hover { background: var(--nav-hover); }
+  .nav-item.active { background: var(--nav-active); font-weight: 500; }
+  .nav-item.active::before {
+    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px;
+    width: 3px; border-radius: 99px; background: var(--accent);
+  }
+  .nav-item svg { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.6; opacity: 0.85; }
+  .nav-badge {
+    margin-left: auto; font-family: var(--mono); font-size: 11px; font-weight: 600;
+    background: var(--danger); color: #fff; border-radius: 99px;
+    padding: 0 6px; line-height: 17px; min-width: 18px; text-align: center;
+  }
+
+  .sidebar-foot {
+    display: flex; flex-direction: column; gap: 6px;
+    padding-top: 10px; border-top: 1px solid var(--border);
+  }
+  .live-chip {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; cursor: pointer; text-align: left; color: var(--fg);
+    transition: background .12s;
+  }
+  .live-chip:hover { background: var(--card-hover); }
+  .live-dot { width: 8px; height: 8px; border-radius: 99px; flex-shrink: 0; background: var(--success); }
+  .live-dot.paused { background: transparent; border: 1.8px solid var(--danger); }
+  .live-meta { min-width: 0; flex: 1; }
+  .live-state { font-size: 12px; font-weight: 500; }
+  .live-proc { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Content Pane */
+  .content {
+    flex: 1; min-width: 0; overflow-y: auto;
+    padding: 12px 32px 44px 20px;
+  }
+  .content::-webkit-scrollbar { width: 8px; height: 8px; }
+  .content::-webkit-scrollbar-track { background: transparent; }
+  .content::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  .content::-webkit-scrollbar-thumb:hover { background: var(--muted-2); border: 2px solid transparent; background-clip: content-box; }
+
+  .page-wrap { max-width: 920px; margin: 0 auto; }
+  .view { display: none; }
+  .view.active { display: block; animation: fadeIn .14s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Page Heading (DeskBox Style) */
+  .page-head {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; margin-bottom: 20px;
+  }
+  .page-title { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+  .page-sub { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+
+  .sec-label {
+    font-size: 13px; font-weight: 600; color: var(--fg);
+    margin: 20px 0 8px; display: flex; align-items: baseline; gap: 10px;
+  }
+  .sec-label span { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  /* Fluent Setting Card Row (DeskBox Style) */
+  .setting-stack { display: flex; flex-direction: column; gap: 5px; }
+  .setting-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 6px;
+    padding: 14px 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    transition: background .12s;
+  }
+  .setting-card:hover { background: var(--card-hover); }
+  .setting-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .setting-icon {
+    width: 20px; height: 20px; flex-shrink: 0;
+    stroke: var(--fg); opacity: 0.82; fill: none; stroke-width: 1.5;
+  }
+  .setting-name { font-size: 13.5px; font-weight: 500; color: var(--fg); }
+  .setting-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Win11 Pill Toggle Switch */
+  .win-toggle {
+    position: relative; width: 40px; height: 20px; flex-shrink: 0; cursor: pointer;
+    display: inline-block;
+  }
+  .win-toggle input { opacity: 0; width: 0; height: 0; }
+  .win-slider {
+    position: absolute; inset: 0; border-radius: 99px;
+    background: transparent; border: 1.4px solid var(--muted);
+    transition: background .16s, border-color .16s;
+  }
+  .win-slider::after {
+    content: ""; position: absolute; left: 3px; top: 50%; transform: translateY(-50%);
+    width: 12px; height: 12px; border-radius: 99px;
+    background: var(--fg); opacity: 0.78;
+    transition: transform .16s cubic-bezier(.2,.8,.2,1), background .16s;
+  }
+  .win-toggle input:checked + .win-slider {
+    background: var(--accent-solid); border-color: var(--accent-solid);
+  }
+  .win-toggle input:checked + .win-slider::after {
+    transform: translate(20px, -50%);
+    background: var(--accent-fg); opacity: 1;
+  }
+
+  /* Controls: Fluent Select / Input / Button */
+  select, input[type="text"], input[type="number"] {
+    background: var(--input-bg); color: var(--fg);
+    border: 1px solid var(--border-strong); border-radius: 5px;
+    padding: 6px 10px; font-size: 12.5px; font-family: inherit; outline: none;
+    transition: border-color .12s, background .12s;
+  }
+  select:hover, input[type="text"]:hover, input[type="number"]:hover { background: var(--card-hover); }
+  select:focus, input[type="text"]:focus, input[type="number"]:focus { border-color: var(--accent); }
+
+  .btn {
+    background: var(--card); color: var(--fg);
+    border: 1px solid var(--border-strong); border-radius: 5px;
+    padding: 6px 13px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: background .12s, border-color .12s;
+  }
+  .btn:hover { background: var(--card-hover); }
+  .btn-accent {
+    background: var(--accent-solid); color: var(--accent-fg);
+    border-color: transparent; font-weight: 600;
+  }
+  .btn-accent:hover { opacity: 0.9; background: var(--accent-solid); }
+  .btn-danger { color: var(--danger); border-color: var(--border-strong); }
+  .btn-danger:hover { background: rgba(241, 112, 122, 0.12); border-color: var(--danger); }
+
+  .seg-bar {
+    display: inline-flex; background: var(--card-subtle);
+    border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px;
+  }
+  .seg-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 11px; border-radius: 4px; font-size: 12px; font-weight: 500; cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .seg-btn:hover { color: var(--fg); }
+  .seg-btn.active { background: var(--card-hover); color: var(--fg); box-shadow: inset 0 0 0 1px var(--border-strong); }
+
+  /* Softened Constructivist Cards & Grids */
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 860px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; position: relative; overflow: hidden;
+  }
+  .kpi-accent { position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; }
+  .kpi-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+  .kpi-val { font-size: 24px; font-weight: 600; margin-top: 6px; letter-spacing: -0.02em; }
+  .kpi-unit { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 3px; }
+  .kpi-foot { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px 18px; margin-bottom: 12px;
+  }
+  .panel-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 14px;
+  }
+  .panel-title { font-size: 14px; font-weight: 600; }
+  .panel-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .two-col { display: grid; grid-template-columns: 7fr 5fr; gap: 12px; }
+  @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* Legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  .legend-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 8px; border-radius: 5px; border: 1px solid transparent;
+    color: var(--muted); cursor: pointer; transition: all .12s;
+  }
+  .legend-pill:hover { color: var(--fg); background: var(--nav-hover); }
+  .legend-pill.active { color: var(--fg); background: var(--nav-active); border-color: var(--border-strong); font-weight: 500; }
+  .swatch { width: 9px; height: 9px; border-radius: 2.5px; display: inline-block; flex-shrink: 0; }
+  .swatch-hatch {
+    background-image: repeating-linear-gradient(45deg, #7E828A, #7E828A 2px, transparent 2px, transparent 4px);
+    border: 1px solid #7E828A;
+  }
+
+  /* 24h DNA Matrix (Softened Geometry) */
+  .scroll-x { overflow-x: auto; padding-bottom: 4px; }
+  .dna-grid {
+    display: grid; grid-template-columns: 78px repeat(24, minmax(20px, 1fr));
+    gap: 3px; min-width: 640px;
+  }
+  .dna-h { text-align: center; font-size: 11px; color: var(--muted-2); padding-bottom: 4px; }
+  .dna-day-btn {
+    background: transparent; border: none; border-radius: 5px;
+    padding: 0 7px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; color: var(--muted); cursor: pointer;
+    transition: background .1s, color .1s;
+  }
+  .dna-day-btn:hover, .dna-day-btn.sel { color: var(--fg); background: var(--nav-active); font-weight: 600; }
+  .dna-cell {
+    height: 32px; border-radius: 4px; background: var(--card-subtle);
+    border: 1px solid var(--border); overflow: hidden;
+    display: flex; flex-direction: column-reverse; cursor: pointer;
+    transition: transform .1s, border-color .1s;
+  }
+  .dna-cell.q-mark { border-left: 1px dashed var(--border-strong); }
+  .dna-cell:hover { transform: scale(1.09); z-index: 8; border-color: var(--accent); }
+  .seg-dim { opacity: 0.14; }
+
+  /* Bars & Lists */
+  .proc-row { margin-bottom: 10px; }
+  .proc-row-top { display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px; }
+  .proc-track { height: 6px; border-radius: 99px; background: var(--card-subtle); overflow: hidden; }
+  .proc-fill { height: 100%; border-radius: 99px; }
+
+  .inv-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .inv-table th {
+    text-align: left; font-weight: 500; font-size: 11.5px; color: var(--muted);
+    padding: 8px 10px; border-bottom: 1px solid var(--border-strong);
+  }
+  .inv-table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .inv-table tr:last-child td { border-bottom: none; }
+  .inv-table tr:hover td { background: var(--nav-hover); }
+
+  .src-chip {
+    display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 99px;
+    background: var(--nav-hover); color: var(--muted); border: 1px solid var(--border);
+  }
+  .src-manual { color: var(--accent); border-color: rgba(96, 205, 255, 0.35); background: rgba(96, 205, 255, 0.1); }
+  .src-preset { color: var(--success); border-color: rgba(84, 209, 150, 0.3); background: rgba(84, 209, 150, 0.1); }
+  .src-untagged { color: var(--danger); border-color: rgba(241, 112, 122, 0.35); background: rgba(241, 112, 122, 0.1); }
+
+  .tag-strip { display: flex; flex-wrap: wrap; gap: 7px; }
+  .tag-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--card-subtle); border: 1px solid var(--border-strong);
+    border-radius: 6px; padding: 5px 8px; font-size: 12.5px;
+  }
+  .tag-rank {
+    font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+    color: var(--accent); background: rgba(96, 205, 255, 0.12);
+    border-radius: 4px; padding: 1px 5px;
+  }
+  .tag-move {
+    background: transparent; border: none; color: var(--muted);
+    cursor: pointer; font-size: 11px; line-height: 1; padding: 2px 3px; border-radius: 3px;
+  }
+  .tag-move:hover:not(:disabled) { color: var(--fg); background: var(--nav-active); }
+  .tag-move:disabled { opacity: 0.25; cursor: default; }
+  .prio-arrow { color: var(--muted-2); font-size: 12px; align-self: center; user-select: none; }
+  .tag-del {
+    background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px;
+  }
+  .tag-del:hover { color: var(--danger); }
+
+  .color-dot {
+    width: 18px; height: 18px; border-radius: 99px; border: 2px solid transparent; cursor: pointer; padding: 0;
+  }
+  .color-dot.picked { border-color: var(--fg); transform: scale(1.1); }
+
+  .empty-box {
+    padding: 26px 16px; text-align: center; color: var(--muted);
+    background: var(--card-subtle); border-radius: 6px; border: 1px dashed var(--border-strong);
+    font-size: 12.5px;
+  }
+
+  details summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--fg); list-style: none; display: flex; align-items: center; justify-content: space-between; }
+  details summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
+  details[open] summary::after { content: "▴"; }
+
+  #tooltip {
+    position: fixed; display: none; z-index: 999; pointer-events: none;
+    background: var(--card); color: var(--fg);
+    border: 1px solid var(--border-strong); border-radius: 7px;
+    padding: 9px 12px; font-size: 12px; min-width: 180px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  }
+  #toast {
+    position: fixed; right: 20px; bottom: 20px; z-index: 999; display: none;
+    background: var(--card); color: var(--fg);
+    border: 1px solid var(--border-strong); border-left: 3px solid var(--accent);
+    border-radius: 6px; padding: 9px 14px; font-size: 12.5px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Seamless Frameless Titlebar -->
+  <div class="titlebar">
+    <div id="drag-zone" class="titlebar-drag">
+      <div class="app-icon" aria-hidden="true">
+        <span style="background:#4F86F7;border-radius:1px"></span>
+        <span style="background:#E56B5B;border-radius:1px"></span>
+        <span style="background:#E6A832;border-radius:1px"></span>
+        <span style="background:#34B37E;border-radius:1px"></span>
+      </div>
+      <span class="app-title">TimeGrid 时刻构图</span>
+    </div>
+    <div class="win-controls">
+      <button class="win-btn" id="btn-min" title="最小化">
+        <svg viewBox="0 0 12 12"><line x1="1" y1="6" x2="11" y2="6"/></svg>
+      </button>
+      <button class="win-btn" id="btn-max" title="最大化">
+        <svg id="max-icon" viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" rx="1"/></svg>
+      </button>
+      <button class="win-btn close" id="btn-close" title="隐藏到系统托盘">
+        <svg viewBox="0 0 12 12"><line x1="2" y1="2" x2="10" y2="10"/><line x1="10" y1="2" x2="2" y2="10"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <div class="workspace">
+    <!-- Left Navigation Sidebar (DeskBox Style) -->
+    <aside class="sidebar">
+      <div>
+        <div class="sidebar-search">
+          <input id="global-search" type="text" placeholder="搜索进程或标签" />
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+        </div>
+
+        <nav class="nav-list">
+          <button class="nav-item active" data-tab="dashboard">
+            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>概览看板</span>
+          </button>
+
+          <button class="nav-item" data-tab="processes">
+            <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>
+            <span>进程标签</span>
+            <span id="nav-untagged-badge" class="nav-badge" style="display:none">0</span>
+          </button>
+
+          <div class="nav-sep"></div>
+
+          <button class="nav-item" data-tab="rules">
+            <svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="15" cy="17" r="2.2"/></svg>
+            <span>归类与采样</span>
+          </button>
+
+          <button class="nav-item" data-tab="system">
+            <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+            <span>自动化与数据</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-foot">
+        <button id="status-chip" class="live-chip" title="点击暂停或恢复后台记录">
+          <span id="live-dot" class="live-dot"></span>
+          <div class="live-meta">
+            <div id="live-state" class="live-state">正在后台记录</div>
+            <div id="live-proc" class="live-proc mono">等待采样...</div>
+          </div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right Content Area -->
+    <main class="content">
+      <div class="page-wrap">
+
+        <!-- ==================== 1. 概览看板 ==================== -->
+        <section id="view-dashboard" class="view active">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">概览看板</h1>
+              <p id="range-subtitle" class="page-sub">按最新标签规则实时重算的本地作息构图</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <div class="seg-bar" id="range-segs">
+                <button class="seg-btn" data-range="today">今日</button>
+                <button class="seg-btn active" data-range="7d">近 7 天</button>
+              </div>
+              <select id="week-select" title="查看自然周归档"><option value="">自然周...</option></select>
+              <button id="refresh-btn" class="btn">刷新</button>
+              <button id="export-btn" class="btn btn-accent">导出离线报告</button>
+            </div>
+          </div>
+
+          <div id="kpi-grid" class="kpi-grid"></div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <div class="panel-title">24 小时作息构图</div>
+                <div class="panel-sub">每格按 60 分钟真实占比堆叠 · 点击右侧标签可高亮单一轨迹</div>
+              </div>
+              <div id="dna-legend" class="legend"></div>
+            </div>
+            <div class="scroll-x"><div id="dna-matrix"></div></div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">每日时间结构（小时）</div>
+                  <div class="panel-sub">点击柱条联动下方进程下钻</div>
+                </div>
+              </div>
+              <div class="scroll-x"><div id="stacked-chart"></div></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">专注爬坡与切换</div>
+                  <div class="panel-sub">淡柱：专注总时长 · 折线：最长连续专注</div>
+                </div>
+              </div>
+              <div class="scroll-x"><div id="focus-chart"></div></div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">单日 Top 进程</div>
+                  <div id="drilldown-sub" class="panel-sub mono"></div>
+                </div>
+                <div id="day-pills" class="seg-bar"></div>
+              </div>
+              <div id="drilldown-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <div class="panel-title">待归类进程</div>
+                  <div class="panel-sub">随手贴标签，历史图表立刻回溯重算</div>
+                </div>
+                <button class="btn" onclick="switchTab('processes')">管理全部</button>
+              </div>
+              <div id="quick-untagged"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 2. 进程标签 ==================== -->
+        <section id="view-processes" class="view">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">进程标签</h1>
+              <p class="page-sub">自由指定每个进程的归属标签，所有更改都会即时回溯应用到历史统计</p>
+            </div>
+          </div>
+
+          <div class="sec-label">标签与冲突优先级 <span>从左到右优先级递减，多个应用同时打开时优先归入左侧标签</span></div>
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:12px">
+              <div class="panel-sub" style="margin-top:0">点击标签上的 ‹ / › 可随时调整冲突裁决顺序（未标记固定最低）</div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span style="font-size:12px;color:var(--muted)">共同打开策略</span>
+                <select id="proc-override-mode">
+                  <option value="browser">覆盖浏览器与未标记</option>
+                  <option value="global">全局严格按优先级覆盖</option>
+                  <option value="off">关闭冲突覆盖</option>
+                </select>
+              </div>
+            </div>
+            <div id="tag-strip" class="tag-strip" style="margin-bottom:14px"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:1px solid var(--border)">
+              <input id="new-tag-name" type="text" placeholder="新建标签（如：阅读、剪辑、副业）" style="width:210px" />
+              <select id="new-tag-role">
+                <option value="focus">角色：专注（计入连续专注）</option>
+                <option value="entertainment">角色：娱乐（浏览器并行覆盖）</option>
+                <option value="communication">角色：沟通 / 影音</option>
+                <option value="other" selected>角色：常规 / 其他</option>
+              </select>
+              <div id="color-picker" style="display:flex;gap:6px;align-items:center"></div>
+              <button id="add-tag-btn" class="btn btn-accent">新增标签</button>
+            </div>
+          </div>
+
+          <div class="sec-label">已观测进程 <span>近 30 天内记录到的所有应用，支持手动覆盖或退回空白/预设</span></div>
+          <div class="panel">
+            <div class="panel-head" style="margin-bottom:10px">
+              <div class="seg-bar" id="proc-filters">
+                <button class="seg-btn active" data-pf="all">全部</button>
+                <button class="seg-btn" data-pf="untagged">仅未标记</button>
+                <button class="seg-btn" data-pf="manual">已手动</button>
+                <button class="seg-btn" data-pf="preset">预设自动</button>
+                <button class="seg-btn" data-pf="ignore">已忽略</button>
+              </div>
+              <input id="proc-search" type="text" placeholder="筛选进程名或路径..." style="width:200px" />
+            </div>
+            <div class="scroll-x">
+              <table class="inv-table">
+                <thead>
+                  <tr>
+                    <th>进程</th>
+                    <th>累计时长</th>
+                    <th>来源</th>
+                    <th>指定标签</th>
+                  </tr>
+                </thead>
+                <tbody id="proc-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel" style="padding:12px 18px">
+            <details>
+              <summary>高级：按安装路径拆分同一进程</summary>
+              <p class="panel-sub" style="margin:8px 0 12px">当同一个 `.exe`（例如多服游戏客户端）安装在不同目录且需要归到不同标签时使用。</p>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+                <input id="pr-proc" type="text" placeholder="进程包含（如 worldofwarships）" style="width:190px" />
+                <input id="pr-path" type="text" placeholder="路径包含（如 steam）" style="width:190px" />
+                <input id="pr-alias" type="text" placeholder="别名（可选）" style="width:130px" />
+                <select id="pr-tag"></select>
+                <button id="add-pr-btn" class="btn btn-accent">添加规则</button>
+              </div>
+              <div id="path-rules-list"></div>
+            </details>
+          </div>
+        </section>
+
+        <!-- ==================== 3. 归类与采样 ==================== -->
+        <section id="view-rules" class="view">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">归类与采样</h1>
+              <p class="page-sub">控制未标记进程的默认归类策略、浏览器并行覆盖口径与后台采样精度</p>
+            </div>
+          </div>
+
+          <div class="sec-label">归类口径 <span>修改后立即对全部历史日志重新计算，无需重启</span></div>
+          <div class="setting-stack">
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+                <div>
+                  <div class="setting-name">常见软件自动预设</div>
+                  <div class="setting-desc">开启时自动归类 VS Code、Steam、微信、QQ 等常见软件；关闭则保持空白「未标记」，全部由你手动指定</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input id="set-presets" type="checkbox" /><span class="win-slider"></span></label>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                <div>
+                  <div class="setting-name">共同打开时的冲突覆盖策略</div>
+                  <div class="setting-desc">按「进程标签」里的优先级顺序裁决：默认仅覆盖浏览器与未标记窗口；设为全局则只要高优先级软件开着就优先算该类</div>
+                </div>
+              </div>
+              <select id="set-override-mode">
+                <option value="browser">仅浏览器与未标记</option>
+                <option value="global">全局严格按优先级</option>
+                <option value="off">关闭覆盖</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="sec-label">采样参数 <span>纯 Win32 轮询，不截屏、不记按键、不读取任何窗口标题</span></div>
+          <div class="setting-stack">
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                <div>
+                  <div class="setting-name">离开 / 挂机判定阈值</div>
+                  <div class="setting-desc">连续无键鼠操作超过该时长后记为空闲，不计入任何标签</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <input id="set-idle-min" type="number" min="1" max="60" style="width:74px" class="mono" />
+                <span style="color:var(--muted);font-size:12px">分钟</span>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                <div>
+                  <div class="setting-name">后台采样间隔</div>
+                  <div class="setting-desc">推荐 5 秒，在时间精度与近乎为零的 CPU 占用间取得平衡</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px">
+                <input id="set-poll-sec" type="number" min="2" max="60" style="width:74px" class="mono" />
+                <span style="color:var(--muted);font-size:12px">秒</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== 4. 自动化与数据 ==================== -->
+        <section id="view-system" class="view">
+          <div class="page-head">
+            <div>
+              <h1 class="page-title">自动化与数据</h1>
+              <p class="page-sub">管理外观主题、系统启动项、自然周自动归档与本地便携数据目录</p>
+            </div>
+          </div>
+
+          <div class="sec-label">外观与启动 <span>绿色便携设计，删除程序所在文件夹即可彻底卸载</span></div>
+          <div class="setting-stack">
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                <div>
+                  <div class="setting-name">界面外观</div>
+                  <div class="setting-desc">切换深色暗房或浅色纸面视觉风格，窗口边框同步适配</div>
+                </div>
+              </div>
+              <select id="set-theme">
+                <option value="dark">深色（Fluent Dark）</option>
+                <option value="light">浅色（Fluent Light）</option>
+              </select>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                <div>
+                  <div class="setting-name">开机自动启动</div>
+                  <div class="setting-desc">登录 Windows 后自动在右下角托盘静默启动记录（写入当前用户启动项，免管理员权限）</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input id="set-autostart" type="checkbox" /><span class="win-slider"></span></label>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 14v-5"/><path d="M9.5 11.5L12 14l2.5-2.5"/></svg>
+                <div>
+                  <div class="setting-name">关闭自动最小化到托盘</div>
+                  <div class="setting-desc">开启时点击右上角关闭按钮将隐藏到右下角托盘继续后台记录；关闭则直接退出程序</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input id="set-close-tray" type="checkbox" /><span class="win-slider"></span></label>
+            </div>
+
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <div>
+                  <div class="setting-name">自然周自动归档周报</div>
+                  <div class="setting-desc">每周一开机或跨零点时，自动将上周（周一至周日）归档为纯离线 HTML 报告</div>
+                </div>
+              </div>
+              <label class="win-toggle"><input id="set-autoarchive" type="checkbox" /><span class="win-slider"></span></label>
+            </div>
+          </div>
+
+          <div class="sec-label">本地数据目录 <span>选择任意文件夹后会自动在其中创建 TimeGridData 专属子目录，不会散落文件污染原目录</span></div>
+          <div class="setting-stack">
+            <div class="setting-card">
+              <div class="setting-left">
+                <svg class="setting-icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <div style="min-width:0">
+                  <div class="setting-name">数据与日志存储位置 <span id="custom-dir-badge" class="src-chip src-manual" style="display:none;margin-left:6px">自定义</span></div>
+                  <div id="data-dir-path" class="setting-desc mono selectable"></div>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap">
+                <button id="pick-dir-btn" class="btn btn-accent">更改文件夹</button>
+                <button id="reset-dir-btn" class="btn" style="display:none">恢复默认</button>
+                <button class="btn" onclick="openFolder('data')">打开目录</button>
+                <button class="btn" onclick="openFolder('reports')">周报归档</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="tooltip"></div>
+<div id="toast"></div>
+
+<script>
+  const PALETTE = ['#4F86F7','#E56B5B','#E6A832','#34B37E','#9B72F2','#38BDF8','#EC729C','#8E94A0'];
+  const state = {
+    tab: 'dashboard',
+    range: '7d',
+    dnaFilter: 'all',
+    selectedDayIdx: -1,
+    procFilter: 'all',
+    procSearch: '',
+    pickedColor: PALETTE[4],
+    config: null,
+    status: null,
+    report: null,
+    processes: []
+  };
+
+  const $ = id => document.getElementById(id);
+  const tt = $('tooltip');
+
+  function postHost(msg) {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(msg);
+    }
+  }
+
+  // Native Frameless Window Controls
+  const dragZone = $('drag-zone');
+  dragZone.addEventListener('mousedown', e => {
+    if (e.button === 0 && e.detail === 1) postHost({ cmd: 'drag' });
+  });
+  dragZone.addEventListener('dblclick', () => postHost({ cmd: 'toggleMax' }));
+  $('btn-min').onclick = () => postHost({ cmd: 'min' });
+  $('btn-max').onclick = () => postHost({ cmd: 'toggleMax' });
+  $('btn-close').onclick = () => postHost({ cmd: 'close' });
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', e => {
+      const msg = e.data;
+      if (msg && msg.type === 'windowState') {
+        $('max-icon').innerHTML = msg.maximized
+          ? '<rect x="1.5" y="3.5" width="7" height="7" rx="1"/><path d="M3.5 3.5V2a1 1 0 0 1 1-1H10a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1H8.5"/>'
+          : '<rect x="1.5" y="1.5" width="9" height="9" rx="1"/>';
+      }
+    });
+  }
+
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.style.display = 'none', 2600);
+  }
+
+  function showTT(e, html) { tt.innerHTML = html; tt.style.display = 'block'; moveTT(e); }
+  function moveTT(e) {
+    const pad = 14;
+    let x = e.clientX + pad, y = e.clientY + pad;
+    const r = tt.getBoundingClientRect();
+    if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - pad;
+    if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - pad;
+    tt.style.left = x + 'px'; tt.style.top = y + 'px';
+  }
+  function hideTT() { tt.style.display = 'none'; }
+  function fmtHm(m) { return (!m || m <= 0) ? '0m' : (m < 60 ? `${Math.round(m)}m` : `${(m / 60).toFixed(2)}h`); }
+  async function api(url, opts) { const r = await fetch(url, opts); return r.json(); }
+  function tagMap() { const m = {}; (state.config?.tags || []).forEach(t => m[t.id] = t); return m; }
+
+  function switchTab(tab) {
+    state.tab = tab;
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+    if (tab === 'processes') loadProcesses();
+    if (tab === 'rules' || tab === 'system') renderSettings();
+  }
+
+  async function loadAll() {
+    const [cfg, st, rep] = await Promise.all([
+      api('/api/config'),
+      api('/api/status'),
+      api(`/api/report?range=${encodeURIComponent(state.range)}`)
+    ]);
+    state.config = cfg;
+    state.status = st;
+    state.report = rep;
+    const theme = cfg.theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    postHost({ cmd: 'theme', value: theme });
+
+    renderStatus();
+    renderDashboard();
+    if (state.tab === 'processes') await loadProcesses();
+    if (state.tab === 'rules' || state.tab === 'system') renderSettings();
+  }
+
+  async function loadProcesses() {
+    state.processes = await api('/api/processes?days=30');
+    renderTagManager();
+    renderProcessTable();
+    renderPathRules();
+  }
+
+  function renderStatus() {
+    const st = state.status;
+    if (!st) return;
+    $('live-dot').className = st.paused ? 'live-dot paused' : 'live-dot';
+    $('live-state').textContent = st.paused ? '已暂停记录' : '正在后台记录';
+    $('live-proc').textContent = st.paused ? '点击恢复采样' : (st.live_process || '等待采样...');
+
+    const u = state.report?.untagged_count || 0;
+    const badge = $('nav-untagged-badge');
+    badge.textContent = u;
+    badge.style.display = u > 0 ? 'inline-block' : 'none';
+  }
+
+  function renderDashboard() {
+    const rep = state.report, tags = state.config.tags || [], tm = tagMap();
+    if (!rep) return;
+
+    $('range-subtitle').textContent = rep.range_subtitle;
+
+    const ws = $('week-select');
+    const curVal = state.range.startsWith('week:') ? state.range : '';
+    ws.innerHTML = `<option value="">自然周 (${rep.available_weeks.length})</option>` +
+      rep.available_weeks.map(w => `<option value="week:${w}" ${curVal === 'week:' + w ? 'selected' : ''}>${w}${rep.archived_weeks.includes(w) ? ' · 已归档' : ''}</option>`).join('');
+
+    const days = rep.days || [];
+    if (state.selectedDayIdx < 0 || state.selectedDayIdx >= days.length) {
+      state.selectedDayIdx = Math.max(0, days.length - 1);
+    }
+
+    const primaryTags = tags.filter(t => t.id !== 'untagged').slice(0, 3);
+    const nDays = Math.max(1, days.length);
+    let bestStreak = { max_streak_minutes: 0, label: '—', switches: 0 };
+    days.forEach(d => { if (d.max_streak_minutes >= bestStreak.max_streak_minutes) bestStreak = d; });
+
+    let kpiHtml = primaryTags.map(t => {
+      const m = rep.tag_totals[t.id] || 0;
+      return `<div class="kpi-card">
+        <div class="kpi-accent" style="background:${t.color}"></div>
+        <div class="kpi-top"><span>${t.name}</span><span class="mono">${Math.round(m)}m</span></div>
+        <div class="kpi-val mono">${(m / 60).toFixed(2)}<span class="kpi-unit">小时</span></div>
+        <div class="kpi-foot mono">日均 ${(m / 60 / nDays).toFixed(2)}h</div>
+      </div>`;
+    }).join('');
+    kpiHtml += `<div class="kpi-card">
+      <div class="kpi-accent" style="background:var(--accent)"></div>
+      <div class="kpi-top"><span>最长连续专注</span><span class="mono">${bestStreak.label}</span></div>
+      <div class="kpi-val mono">${(bestStreak.max_streak_minutes / 60).toFixed(2)}<span class="kpi-unit">小时</span></div>
+      <div class="kpi-foot mono">当日有效切换 ${bestStreak.switches} 次</div>
+    </div>`;
+    $('kpi-grid').innerHTML = kpiHtml;
+
+    let legHtml = `<span class="legend-pill ${state.dnaFilter === 'all' ? 'active' : ''}" data-f="all">全部</span>`;
+    tags.forEach(t => {
+      const hatch = t.id === 'untagged' ? 'swatch-hatch' : '';
+      const bg = t.id === 'untagged' ? '' : `background:${t.color}`;
+      legHtml += `<span class="legend-pill ${state.dnaFilter === t.id ? 'active' : ''}" data-f="${t.id}"><span class="swatch ${hatch}" style="${bg}"></span>${t.name}</span>`;
+    });
+    $('dna-legend').innerHTML = legHtml;
+    $('dna-legend').querySelectorAll('.legend-pill').forEach(el => {
+      el.onclick = () => { state.dnaFilter = el.dataset.f; renderDashboard(); };
+    });
+
+    if (!days.length) {
+      $('dna-matrix').innerHTML = `<div class="empty-box">该时段暂无采样数据。后台每 ${state.config.poll_interval_seconds} 秒自动记录前台进程，稍候点「刷新」即可生成构图。</div>`;
+      $('stacked-chart').innerHTML = `<div class="empty-box">等待采集数据...</div>`;
+      $('focus-chart').innerHTML = `<div class="empty-box">等待采集数据...</div>`;
+      $('drilldown-list').innerHTML = `<div class="empty-box">暂无进程记录</div>`;
+      $('day-pills').innerHTML = ''; $('drilldown-sub').textContent = '';
+    } else {
+      renderDNA(days, tags, tm);
+      renderStacked(days, tags);
+      renderFocus(days, tags);
+      renderDrilldown(days, tm);
+    }
+    renderQuickUntagged(rep.untagged_top || [], tags);
+  }
+
+  function renderDNA(days, tags, tm) {
+    let html = `<div class="dna-grid"><div></div>`;
+    for (let h = 0; h < 24; h++) html += `<div class="dna-h mono">${h % 3 === 0 ? String(h).padStart(2, '0') : ''}</div>`;
+    days.forEach((d, idx) => {
+      html += `<button class="dna-day-btn ${idx === state.selectedDayIdx ? 'sel' : ''}" data-i="${idx}"><span class="mono">${d.label}</span><span>${d.wd}</span></button>`;
+      for (let h = 0; h < 24; h++) {
+        const hd = d.hourly[String(h)] || {};
+        const entries = tags.map(t => [t.id, hd[t.id] || 0]).filter(([, v]) => v > 0);
+        const sum = entries.reduce((a, [, v]) => a + v, 0);
+        const scale = sum > 60 ? 60 / sum : 1;
+        const bars = entries.map(([tid, v]) => {
+          const pct = (v * scale / 60) * 100;
+          const dim = state.dnaFilter !== 'all' && state.dnaFilter !== tid ? 'seg-dim' : '';
+          return `<div class="${dim}" style="height:${pct.toFixed(1)}%;background:${tm[tid]?.color || '#7E828A'};width:100%"></div>`;
+        }).join('');
+        const qm = (h === 6 || h === 12 || h === 18) ? 'q-mark' : '';
+        html += `<div class="dna-cell ${qm}" data-i="${idx}" data-h="${h}">${bars}</div>`;
+      }
+    });
+    html += `</div>`;
+    const box = $('dna-matrix');
+    box.innerHTML = html;
+    box.querySelectorAll('.dna-day-btn').forEach(b => b.onclick = () => { state.selectedDayIdx = Number(b.dataset.i); renderDashboard(); });
+    box.querySelectorAll('.dna-cell').forEach(cell => {
+      cell.onmouseenter = e => {
+        const d = days[Number(cell.dataset.i)], h = Number(cell.dataset.h);
+        const hd = d.hourly[String(h)] || {};
+        const rows = tags.map(t => [t.name, hd[t.id] || 0, t.color]).filter(([, v]) => v > 0);
+        const hStr = `${String(h).padStart(2,'0')}:00 – ${String((h+1)%24).padStart(2,'0')}:00`;
+        const body = rows.length
+          ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="swatch" style="background:${c};margin-right:6px"></span>${n}</span><span class="mono" style="font-weight:600">${v.toFixed(1)}m</span></div>`).join('')
+          : `<div style="color:var(--muted);margin-top:4px">无活跃记录</div>`;
+        showTT(e, `<div style="font-weight:600;border-bottom:1px solid var(--border);padding-bottom:4px">${d.label} (${d.wd}) · ${hStr}</div>${body}`);
+      };
+      cell.onmousemove = moveTT; cell.onmouseleave = hideTT;
+      cell.onclick = () => { state.selectedDayIdx = Number(cell.dataset.i); renderDashboard(); };
+    });
+  }
+
+  function renderStacked(days, tags) {
+    const W = 480, H = 210, pL = 34, pR = 12, pT = 18, pB = 28;
+    const cw = W - pL - pR, ch = H - pT - pB;
+    const maxH = Math.max(4, Math.ceil(Math.max(...days.map(d => Object.values(d.totals).reduce((a, b) => a + b, 0) / 60), 1) / 2) * 2);
+    const sw = cw / days.length, bw = Math.min(38, sw * 0.52);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
+    const step = maxH > 12 ? 4 : 2;
+    for (let hr = 0; hr <= maxH; hr += step) {
+      const y = pT + ch - (hr / maxH) * ch;
+      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--border)" stroke-dasharray="${hr === 0 ? '' : '3 3'}"/>`;
+      svg += `<text x="${pL - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" class="mono">${hr}h</text>`;
+    }
+    days.forEach((d, i) => {
+      const cx = pL + sw * i + sw / 2, x = cx - bw / 2;
+      if (i === state.selectedDayIdx) {
+        svg += `<rect x="${x - 6}" y="${pT - 4}" width="${bw + 12}" height="${ch + 8}" rx="6" fill="var(--nav-active)"/>`;
+      }
+      let acc = 0;
+      svg += `<g class="stk-col" data-i="${i}" style="cursor:pointer">`;
+      tags.forEach(t => {
+        const hr = (d.totals[t.id] || 0) / 60;
+        if (hr <= 0) return;
+        const hPx = (hr / maxH) * ch, y = pT + ch - ((acc + hr) / maxH) * ch;
+        acc += hr;
+        svg += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(1.5, hPx - 0.8)}" rx="2" fill="${t.color}"/>`;
+      });
+      const topY = pT + ch - (acc / maxH) * ch - 5;
+      svg += `<text x="${cx}" y="${topY}" text-anchor="middle" font-size="11" fill="var(--fg)" font-weight="600" class="mono">${acc.toFixed(1)}h</text>`;
+      svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11" fill="${i === state.selectedDayIdx ? 'var(--fg)' : 'var(--muted)'}" class="mono">${d.label}</text>`;
+      svg += `</g>`;
+    });
+    svg += `</svg>`;
+    const box = $('stacked-chart'); box.innerHTML = svg;
+    box.querySelectorAll('.stk-col').forEach(g => {
+      const i = Number(g.dataset.i), d = days[i];
+      g.onmouseenter = e => {
+        const rows = tags.map(t => [t.name, d.totals[t.id] || 0, t.color]).filter(([, v]) => v > 0);
+        const body = rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="swatch" style="background:${c};margin-right:6px"></span>${n}</span><span class="mono" style="font-weight:600">${fmtHm(v)}</span></div>`).join('');
+        showTT(e, `<div style="font-weight:600;border-bottom:1px solid var(--border);padding-bottom:4px">${d.label} (${d.wd})</div>${body}`);
+      };
+      g.onmousemove = moveTT; g.onmouseleave = hideTT;
+      g.onclick = () => { state.selectedDayIdx = i; renderDashboard(); };
+    });
+  }
+
+  function renderFocus(days, tags) {
+    const focusIds = tags.filter(t => t.role === 'focus').map(t => t.id);
+    const focusColor = tags.find(t => t.role === 'focus')?.color || '#4F86F7';
+    const W = 340, H = 210, pL = 32, pR = 14, pT = 20, pB = 28;
+    const cw = W - pL - pR, ch = H - pT - pB;
+    const vals = days.map(d => ({
+      fH: focusIds.reduce((a, id) => a + (d.totals[id] || 0), 0) / 60,
+      stH: d.max_streak_minutes / 60, sw: d.switches, label: d.label
+    }));
+    const maxH = Math.max(2, Math.ceil(Math.max(...vals.map(v => Math.max(v.fH, v.stH)), 0.5) / 2) * 2);
+    const slotW = cw / days.length, bw = Math.min(24, slotW * 0.44);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
+    for (let hr = 0; hr <= maxH; hr += Math.max(1, maxH / 3)) {
+      const y = pT + ch - (hr / maxH) * ch;
+      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--border)" stroke-dasharray="${hr === 0 ? '' : '3 3'}"/>`;
+      svg += `<text x="${pL - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)" class="mono">${Math.round(hr * 10) / 10}h</text>`;
+    }
+    const pts = [];
+    vals.forEach((v, i) => {
+      const cx = pL + slotW * i + slotW / 2, hPx = (v.fH / maxH) * ch;
+      const yBar = pT + ch - hPx, yLine = pT + ch - (v.stH / maxH) * ch;
+      pts.push({ cx, yLine, sw: v.sw });
+      svg += `<rect x="${cx - bw / 2}" y="${yBar}" width="${bw}" height="${hPx}" rx="3" fill="${focusColor}" opacity="0.28"/>`;
+      svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--muted)" class="mono">${v.label.slice(3)}</text>`;
+    });
+    if (pts.length > 1) svg += `<path d="${pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.cx} ${p.yLine}`).join(' ')}" fill="none" stroke="${focusColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    pts.forEach(p => {
+      svg += `<circle cx="${p.cx}" cy="${p.yLine}" r="3.8" fill="var(--card)" stroke="${focusColor}" stroke-width="2.2"/>`;
+      svg += `<text x="${p.cx}" y="${p.yLine - 9}" text-anchor="middle" font-size="10.5" fill="var(--muted)" class="mono">${p.sw}切</text>`;
+    });
+    svg += `</svg>`;
+    $('focus-chart').innerHTML = svg;
+  }
+
+  function renderDrilldown(days, tm) {
+    $('day-pills').innerHTML = days.map((d, i) =>
+      `<button class="seg-btn ${i === state.selectedDayIdx ? 'active' : ''}" data-i="${i}">${d.label.slice(3)}</button>`
+    ).join('');
+    $('day-pills').querySelectorAll('button').forEach(b => b.onclick = () => { state.selectedDayIdx = Number(b.dataset.i); renderDashboard(); });
+    const d = days[state.selectedDayIdx];
+    $('drilldown-sub').textContent = `${d.day} (${d.wd}) · 最长专注 ${fmtHm(d.max_streak_minutes)} · ${d.switches} 次切换`;
+    if (!d.top_procs.length) { $('drilldown-list').innerHTML = `<div class="empty-box">当日暂无有效进程时长</div>`; return; }
+    const maxM = Math.max(...d.top_procs.map(p => p.minutes), 10);
+    $('drilldown-list').innerHTML = d.top_procs.map(p => {
+      const col = tm[p.tag_id]?.color || '#7E828A', tname = tm[p.tag_id]?.name || '未标记';
+      return `<div class="proc-row">
+        <div class="proc-row-top">
+          <span><strong>${p.name}</strong> <span style="color:var(--muted);font-size:11.5px">· ${tname}</span></span>
+          <span class="mono" style="color:var(--muted)">${fmtHm(p.minutes)}</span>
+        </div>
+        <div class="proc-track"><div class="proc-fill" style="width:${Math.max(3, p.minutes / maxM * 100).toFixed(1)}%;background:${col}"></div></div>
+      </div>`;
+    }).join('');
+  }
+
+  function buildTagSelectOptions(tags, selectedVal, showAuto) {
+    let opts = showAuto
+      ? `<option value="__auto__" ${!selectedVal ? 'selected' : ''}>跟随预设 / 留空</option>`
+      : `<option value="" selected disabled>选择标签...</option>`;
+    tags.filter(t => t.id !== 'untagged').forEach(t => {
+      opts += `<option value="${t.id}" ${selectedVal === t.id ? 'selected' : ''}>${t.name}</option>`;
+    });
+    opts += `<option value="__ignore__" ${selectedVal === '__ignore__' ? 'selected' : ''}>忽略此进程</option>`;
+    return opts;
+  }
+
+  function renderQuickUntagged(list, tags) {
+    const box = $('quick-untagged');
+    if (!list.length) { box.innerHTML = `<div class="empty-box">所有已观测进程均已归类完成。</div>`; return; }
+    box.innerHTML = list.map(item => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
+        <div style="min-width:0">
+          <div style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.process}</div>
+          <div class="mono" style="font-size:11px;color:var(--muted)">累计 ${fmtHm(item.total_minutes)}</div>
+        </div>
+        <select class="quick-tag-sel" data-proc="${item.process}">${buildTagSelectOptions(tags, null, false)}</select>
+      </div>
+    `).join('');
+    box.querySelectorAll('.quick-tag-sel').forEach(sel => sel.onchange = async () => {
+      if (sel.value) await setManualRule(sel.dataset.proc, sel.value);
+    });
+  }
+
+  async function setManualRule(process, tagId) {
+    await api('/api/rules/manual', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ process, tag_id: tagId })
+    });
+    toast(`已更新 ${process} 的归属标签`);
+    await loadAll();
+  }
+
+  function renderTagManager() {
+    const tags = state.config.tags || [];
+    const ranked = tags.filter(t => t.id !== 'untagged');
+    const untagged = tags.find(t => t.id === 'untagged');
+
+    const mode = state.config.parallel_override_mode || (state.config.browser_context_override ? 'browser' : 'off');
+    if ($('proc-override-mode')) $('proc-override-mode').value = mode;
+
+    let html = ranked.map((t, idx) => `
+      <div class="tag-chip">
+        <span class="tag-rank">#${idx + 1}</span>
+        <span class="swatch" style="background:${t.color}"></span>
+        <span>${t.name}</span>
+        <button class="tag-move" data-idx="${idx}" data-dir="-1" title="提高优先级" ${idx === 0 ? 'disabled' : ''}>‹</button>
+        <button class="tag-move" data-idx="${idx}" data-dir="1" title="降低优先级" ${idx === ranked.length - 1 ? 'disabled' : ''}>›</button>
+        ${!t.builtin ? `<button class="tag-del" data-id="${t.id}" title="删除">×</button>` : ''}
+      </div>
+      <span class="prio-arrow">›</span>
+    `).join('');
+
+    if (untagged) {
+      html += `<div class="tag-chip" style="opacity:0.75">
+        <span class="swatch swatch-hatch"></span>
+        <span>${untagged.name}（最低）</span>
+      </div>`;
+    }
+    $('tag-strip').innerHTML = html;
+
+    $('tag-strip').querySelectorAll('.tag-move').forEach(b => b.onclick = async () => {
+      const i = Number(b.dataset.idx), d = Number(b.dataset.dir);
+      const j = i + d;
+      if (j < 0 || j >= ranked.length) return;
+      const ids = ranked.map(t => t.id);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      await api('/api/tags/reorder', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order: ids })
+      });
+      toast('已更新冲突优先级并实时重算');
+      await loadAll();
+    });
+
+    $('tag-strip').querySelectorAll('.tag-del').forEach(b => b.onclick = async () => {
+      await api(`/api/tags?id=${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
+      toast('已删除自定义标签'); await loadAll();
+    });
+
+    $('color-picker').innerHTML = PALETTE.map(c =>
+      `<button type="button" class="color-dot ${c === state.pickedColor ? 'picked' : ''}" data-c="${c}" style="background:${c}"></button>`
+    ).join('');
+    $('color-picker').querySelectorAll('button').forEach(b => b.onclick = () => { state.pickedColor = b.dataset.c; renderTagManager(); });
+
+    $('pr-tag').innerHTML = tags.filter(t => t.id !== 'untagged').map(t => `<option value="${t.id}">${t.name}</option>`).join('') + `<option value="__ignore__">忽略</option>`;
+  }
+
+  function renderProcessTable() {
+    const tags = state.config.tags || [], q = state.procSearch.trim().toLowerCase();
+    const list = state.processes.filter(item => {
+      if (state.procFilter !== 'all' && item.source !== state.procFilter) return false;
+      if (q && !item.process.toLowerCase().includes(q) && !(item.sample_path || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const srcLabels = { manual: '手动指定', preset: '预设自动', untagged: '未标记', ignore: '已忽略', path_rule: '路径规则' };
+    if (!list.length) { $('proc-tbody').innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:24px">没有匹配的进程记录</td></tr>`; return; }
+    $('proc-tbody').innerHTML = list.map(item => `
+      <tr>
+        <td>
+          <div style="font-weight:500">${item.process}</div>
+          <div class="mono" style="font-size:11px;color:var(--muted);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${item.sample_path || ''}">${item.sample_path || '—'}</div>
+        </td>
+        <td class="mono">${fmtHm(item.total_minutes)}</td>
+        <td><span class="src-chip src-${item.source}">${srcLabels[item.source] || item.source}</span></td>
+        <td><select class="inv-sel" data-proc="${item.process}">${buildTagSelectOptions(tags, item.manual_tag_id, true)}</select></td>
+      </tr>
+    `).join('');
+    $('proc-tbody').querySelectorAll('.inv-sel').forEach(sel => sel.onchange = () => setManualRule(sel.dataset.proc, sel.value));
+  }
+
+  function renderPathRules() {
+    const rules = state.config.path_rules || [], tm = tagMap();
+    if (!rules.length) { $('path-rules-list').innerHTML = `<div class="panel-sub">暂无路径拆分规则</div>`; return; }
+    $('path-rules-list').innerHTML = rules.map(r => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border);font-size:12px">
+        <span class="mono">${r.process_contains} · 路径含 [${r.path_contains || '*'}] → ${tm[r.tag_id]?.name || r.tag_id} ${r.alias ? '(' + r.alias + ')' : ''}</span>
+        <button class="btn btn-danger pr-del" data-id="${r.id}">删除</button>
+      </div>
+    `).join('');
+    $('path-rules-list').querySelectorAll('.pr-del').forEach(b => b.onclick = async () => {
+      await api(`/api/rules/path?id=${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
+      toast('已删除路径规则'); await loadAll();
+    });
+  }
+
+  function renderSettings() {
+    const c = state.config; if (!c) return;
+    $('set-presets').checked = !!c.use_builtin_presets;
+    const mode = c.parallel_override_mode || (c.browser_context_override ? 'browser' : 'off');
+    $('set-override-mode').value = mode;
+    if ($('proc-override-mode')) $('proc-override-mode').value = mode;
+    $('set-idle-min').value = Math.round((c.idle_threshold_seconds || 300) / 60);
+    $('set-poll-sec').value = c.poll_interval_seconds || 5;
+    $('set-theme').value = c.theme === 'light' ? 'light' : 'dark';
+    $('set-autostart').checked = !!c.auto_start;
+    $('set-close-tray').checked = c.close_to_tray !== false;
+    $('btn-close').title = (c.close_to_tray !== false) ? '最小化到系统托盘' : '关闭并退出 TimeGrid';
+    $('set-autoarchive').checked = !!c.auto_archive_weekly;
+    $('data-dir-path').textContent = state.status?.data_dir || '';
+    const isCustom = !!state.status?.is_custom_data_dir;
+    $('custom-dir-badge').style.display = isCustom ? 'inline-block' : 'none';
+    $('reset-dir-btn').style.display = isCustom ? 'inline-flex' : 'none';
+  }
+
+  async function saveConfigPatch(patch, msg) {
+    state.config = await api('/api/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch)
+    });
+    if (msg) toast(msg);
+    await loadAll();
+  }
+
+  async function openFolder(target) {
+    await api('/api/open-folder', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target })
+    });
+  }
+
+  // Wiring
+  document.querySelectorAll('.nav-item').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+  $('global-search').addEventListener('input', e => {
+    const val = e.target.value;
+    state.procSearch = val;
+    $('proc-search').value = val;
+    if (val.trim() && state.tab !== 'processes') switchTab('processes');
+    else if (state.tab === 'processes') renderProcessTable();
+  });
+
+  document.querySelectorAll('#range-segs .seg-btn').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#range-segs .seg-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state.range = b.dataset.range; state.selectedDayIdx = -1; loadAll();
+  });
+  $('week-select').onchange = e => {
+    if (!e.target.value) return;
+    document.querySelectorAll('#range-segs .seg-btn').forEach(x => x.classList.remove('active'));
+    state.range = e.target.value; state.selectedDayIdx = -1; loadAll();
+  };
+  $('refresh-btn').onclick = () => { loadAll(); toast('已按最新规则重新计算'); };
+  $('export-btn').onclick = async () => {
+    const res = await api('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ range: state.range }) });
+    toast(res.path ? '已导出离线报告' : '当前范围暂无数据可导出');
+  };
+  $('status-chip').onclick = async () => {
+    await api('/api/pause', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    await loadAll();
+    toast(state.status.paused ? '已暂停后台记录' : '已恢复后台记录');
+  };
+
+  $('add-tag-btn').onclick = async () => {
+    const name = $('new-tag-name').value.trim();
+    if (!name) return toast('请输入标签名称');
+    await api('/api/tags', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, role: $('new-tag-role').value, color: state.pickedColor }) });
+    $('new-tag-name').value = ''; toast(`已新增标签「${name}」`); await loadAll();
+  };
+  $('add-pr-btn').onclick = async () => {
+    const process_contains = $('pr-proc').value.trim();
+    if (!process_contains) return toast('请填写进程关键词');
+    await api('/api/rules/path', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ process_contains, path_contains: $('pr-path').value.trim(), alias: $('pr-alias').value.trim(), tag_id: $('pr-tag').value }) });
+    $('pr-proc').value = ''; $('pr-path').value = ''; $('pr-alias').value = ''; toast('已添加路径拆分规则'); await loadAll();
+  };
+  document.querySelectorAll('#proc-filters .seg-btn').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#proc-filters .seg-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); state.procFilter = b.dataset.pf; renderProcessTable();
+  });
+  $('proc-search').oninput = e => { state.procSearch = e.target.value; renderProcessTable(); };
+
+  $('set-presets').onchange = e => saveConfigPatch({ use_builtin_presets: e.target.checked }, e.target.checked ? '已开启常见软件自动预设' : '已切换为空白标签模式');
+  const onOverrideModeChange = e => {
+    const labels = { browser: '已设为：仅覆盖浏览器与未标记', global: '已设为：全局严格按冲突优先级覆盖', off: '已关闭并行冲突覆盖' };
+    saveConfigPatch({ parallel_override_mode: e.target.value }, labels[e.target.value] || '已更新冲突策略');
+  };
+  $('set-override-mode').onchange = onOverrideModeChange;
+  $('proc-override-mode').onchange = onOverrideModeChange;
+  $('set-theme').onchange = e => saveConfigPatch({ theme: e.target.value }, '已切换界面外观');
+  $('set-autostart').onchange = e => saveConfigPatch({ auto_start: e.target.checked }, e.target.checked ? '已开启开机自动启动' : '已关闭开机自动启动');
+  $('set-close-tray').onchange = e => saveConfigPatch({ close_to_tray: e.target.checked }, e.target.checked ? '关闭窗口时将最小化到托盘' : '关闭窗口时将直接退出程序');
+  $('set-autoarchive').onchange = e => saveConfigPatch({ auto_archive_weekly: e.target.checked }, '已更新自然周自动归档');
+  $('set-idle-min').onchange = e => saveConfigPatch({ idle_threshold_seconds: Math.max(1, Number(e.target.value) || 5) * 60 }, '已更新空闲判定阈值');
+  $('set-poll-sec').onchange = e => saveConfigPatch({ poll_interval_seconds: Math.max(2, Number(e.target.value) || 5) }, '已更新采样间隔');
+
+  $('pick-dir-btn').onclick = async () => {
+    const res = await api('/api/pick-data-dir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    if (res.ok && !res.cancelled) {
+      toast('存储目录已切换：' + res.data_dir);
+      await loadAll();
+    }
+  };
+  $('reset-dir-btn').onclick = async () => {
+    const res = await api('/api/data-dir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: '', copy_existing: false }) });
+    if (res.ok) {
+      toast('已恢复默认存储目录');
+      await loadAll();
+    }
+  };
+
+  loadAll();
+  setInterval(async () => {
+    try { state.status = await api('/api/status'); renderStatus(); } catch {}
+  }, 6000);
+</script>
+</body>
+</html>

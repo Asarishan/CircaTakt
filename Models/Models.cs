@@ -1,0 +1,248 @@
+using System.Text.Json.Serialization;
+
+namespace TimeGrid.Models;
+
+/// <summary>
+/// 底层采集记录：只记录客观事实（进程、路径、并行上下文），不写死分类标签，
+/// 从而支持用户随时修改标签并即时回溯重算历史图表。
+/// </summary>
+public sealed class FactEvent
+{
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "focus_span";
+
+    [JsonPropertyName("start")]
+    public string Start { get; set; } = "";
+
+    [JsonPropertyName("end")]
+    public string End { get; set; } = "";
+
+    [JsonPropertyName("duration_sec")]
+    public int DurationSec { get; set; }
+
+    [JsonPropertyName("process")]
+    public string Process { get; set; } = "";
+
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = "";
+
+    [JsonPropertyName("parallel")]
+    public List<string>? Parallel { get; set; }
+
+    [JsonPropertyName("checkpoint")]
+    public bool? Checkpoint { get; set; }
+}
+
+/// <summary>
+/// 标签定义（支持内置 + 用户自定义）
+/// </summary>
+public sealed class TagDef
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("color")]
+    public string Color { get; set; } = "#1A4FD6";
+
+    /// <summary>
+    /// 语义角色：focus | entertainment | communication | other
+    /// 用于计算专注连续块、有效切换及浏览器并行覆盖优先级。
+    /// </summary>
+    [JsonPropertyName("role")]
+    public string Role { get; set; } = "other";
+
+    [JsonPropertyName("builtin")]
+    public bool Builtin { get; set; }
+}
+
+/// <summary>
+/// 高级路径匹配规则（可选：同一 exe 按不同安装路径拆分不同标签）
+/// </summary>
+public sealed class PathRule
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("process_contains")]
+    public string ProcessContains { get; set; } = "";
+
+    [JsonPropertyName("path_contains")]
+    public string PathContains { get; set; } = "";
+
+    [JsonPropertyName("tag_id")]
+    public string TagId { get; set; } = "";
+
+    [JsonPropertyName("alias")]
+    public string Alias { get; set; } = "";
+}
+
+/// <summary>
+/// 全局应用配置（保存在 data/config.json）
+/// </summary>
+public sealed class AppConfig
+{
+    [JsonPropertyName("poll_interval_seconds")]
+    public int PollIntervalSeconds { get; set; } = 5;
+
+    [JsonPropertyName("idle_threshold_seconds")]
+    public int IdleThresholdSeconds { get; set; } = 300;
+
+    [JsonPropertyName("use_builtin_presets")]
+    public bool UseBuiltinPresets { get; set; } = true;
+
+    [JsonPropertyName("browser_context_override")]
+    public bool BrowserContextOverride { get; set; } = true;
+
+    /// <summary>
+    /// 并行冲突覆盖模式：browser（默认，覆盖浏览器与未标记） | global（全局严格按冲突优先级） | off（关闭）
+    /// </summary>
+    [JsonPropertyName("parallel_override_mode")]
+    public string ParallelOverrideMode { get; set; } = "browser";
+
+    [JsonPropertyName("auto_archive_weekly")]
+    public bool AutoArchiveWeekly { get; set; } = true;
+
+    [JsonPropertyName("auto_start")]
+    public bool AutoStart { get; set; } = false;
+
+    [JsonPropertyName("close_to_tray")]
+    public bool CloseToTray { get; set; } = true;
+
+    [JsonPropertyName("theme")]
+    public string Theme { get; set; } = "dark"; // dark | light
+
+    [JsonPropertyName("tags")]
+    public List<TagDef> Tags { get; set; } = new();
+
+    /// <summary>
+    /// 用户手动指定的进程标签映射：exe名(小写) -> tag_id（若为 "__ignore__" 则统计忽略）
+    /// </summary>
+    [JsonPropertyName("manual_rules")]
+    public Dictionary<string, string> ManualRules { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    [JsonPropertyName("path_rules")]
+    public List<PathRule> PathRules { get; set; } = new();
+
+    [JsonPropertyName("browser_processes")]
+    public List<string> BrowserProcesses { get; set; } = new()
+    {
+        "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "arc.exe", "opera.exe"
+    };
+
+    [JsonPropertyName("system_ignore")]
+    public List<string> SystemIgnore { get; set; } = new()
+    {
+        "explorer.exe", "ApplicationFrameHost.exe", "ShellExperienceHost.exe",
+        "StartMenuExperienceHost.exe", "SearchHost.exe", "SearchApp.exe",
+        "TextInputHost.exe", "LockApp.exe", "SystemSettings.exe", "Taskmgr.exe",
+        "dwm.exe", "csrss.exe", "conhost.exe", "sihost.exe", "ctfmon.exe",
+        "dllhost.exe", "RuntimeBroker.exe", "WidgetService.exe", "Widgets.exe",
+        "TimeGrid.exe"
+    };
+}
+
+public sealed class ResolvedTag
+{
+    public string TagId { get; init; } = "untagged";
+    public string Source { get; init; } = "untagged"; // manual | path_rule | preset | browser_ctx | untagged | ignore | system | idle
+    public string DisplayName { get; init; } = "";
+}
+
+public sealed class ProcessInventoryItem
+{
+    [JsonPropertyName("process")]
+    public string Process { get; set; } = "";
+
+    [JsonPropertyName("sample_path")]
+    public string SamplePath { get; set; } = "";
+
+    [JsonPropertyName("total_minutes")]
+    public double TotalMinutes { get; set; }
+
+    [JsonPropertyName("effective_tag_id")]
+    public string EffectiveTagId { get; set; } = "untagged";
+
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = "untagged"; // manual | preset | untagged | ignore
+
+    [JsonPropertyName("manual_tag_id")]
+    public string? ManualTagId { get; set; }
+
+    [JsonPropertyName("preset_tag_id")]
+    public string? PresetTagId { get; set; }
+
+    [JsonPropertyName("is_browser")]
+    public bool IsBrowser { get; set; }
+}
+
+public sealed class DayReportDto
+{
+    [JsonPropertyName("day")]
+    public string Day { get; set; } = "";
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    [JsonPropertyName("wd")]
+    public string Wd { get; set; } = "";
+
+    [JsonPropertyName("totals")]
+    public Dictionary<string, double> Totals { get; set; } = new();
+
+    [JsonPropertyName("idle_minutes")]
+    public double IdleMinutes { get; set; }
+
+    [JsonPropertyName("switches")]
+    public int Switches { get; set; }
+
+    [JsonPropertyName("max_streak_minutes")]
+    public double MaxStreakMinutes { get; set; }
+
+    [JsonPropertyName("hourly")]
+    public Dictionary<string, Dictionary<string, double>> Hourly { get; set; } = new();
+
+    [JsonPropertyName("top_procs")]
+    public List<ProcStatDto> TopProcs { get; set; } = new();
+}
+
+public sealed class ProcStatDto
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("minutes")]
+    public double Minutes { get; set; }
+
+    [JsonPropertyName("tag_id")]
+    public string TagId { get; set; } = "untagged";
+}
+
+public sealed class DashboardReportDto
+{
+    [JsonPropertyName("range_label")]
+    public string RangeLabel { get; set; } = "";
+
+    [JsonPropertyName("range_subtitle")]
+    public string RangeSubtitle { get; set; } = "";
+
+    [JsonPropertyName("days")]
+    public List<DayReportDto> Days { get; set; } = new();
+
+    [JsonPropertyName("tag_totals")]
+    public Dictionary<string, double> TagTotals { get; set; } = new();
+
+    [JsonPropertyName("untagged_count")]
+    public int UntaggedCount { get; set; }
+
+    [JsonPropertyName("untagged_top")]
+    public List<ProcessInventoryItem> UntaggedTop { get; set; } = new();
+
+    [JsonPropertyName("available_weeks")]
+    public List<string> AvailableWeeks { get; set; } = new();
+
+    [JsonPropertyName("archived_weeks")]
+    public List<string> ArchivedWeeks { get; set; } = new();
+}

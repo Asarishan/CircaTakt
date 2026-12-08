@@ -1,0 +1,71 @@
+using TimeGrid.Core;
+using TimeGrid.UI;
+
+namespace TimeGrid;
+
+internal static class Program
+{
+    private const string SingleInstanceMutexName = "Local\\TimeGrid_SingleInstance_Mutex_v1";
+
+    [STAThread]
+    private static void Main(string[] args)
+    {
+        bool startMinimized = args.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+        bool headless = args.Any(a => string.Equals(a, "--headless", StringComparison.OrdinalIgnoreCase));
+        int? preferredPort = null;
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--port", StringComparison.OrdinalIgnoreCase) && int.TryParse(args[i + 1], out var p))
+                preferredPort = p;
+        }
+
+        using var mutex = new Mutex(true, SingleInstanceMutexName, out bool isFirstInstance);
+        if (!isFirstInstance && !headless)
+        {
+            MessageBox.Show(
+                "TimeGrid 已在后台运行，请点击右下角系统托盘图标打开主界面。",
+                "TimeGrid",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+            return;
+        }
+
+        var store = new ConfigStore();
+        var reports = new ReportEngine(store);
+        using var tracker = new ActivityTracker(store, () => reports.AutoArchiveCompletedWeeks());
+        using var server = new LocalServer(store, tracker, reports);
+
+        server.Start(preferredPort);
+        tracker.Start();
+
+        if (headless)
+        {
+            var wait = new ManualResetEventSlim(false);
+            Console.CancelKeyPress += (_, e) => { e.Cancel = true; wait.Set(); };
+            wait.Wait(TimeSpan.FromSeconds(30));
+            return;
+        }
+
+        ApplicationConfiguration.Initialize();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, exArgs) =>
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(store.DataDir, "crash.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] UI ThreadException:\n{exArgs.Exception}\n\n");
+            }
+            catch { }
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, exArgs) =>
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(store.DataDir, "crash.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] UnhandledException:\n{exArgs.ExceptionObject}\n\n");
+            }
+            catch { }
+        };
+        Application.Run(new TrayAppContext(store, tracker, server, startMinimized));
+    }
+}

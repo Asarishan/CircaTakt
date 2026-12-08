@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>TimeGrid</AssemblyName>
+    <RootNamespace>TimeGrid</RootNamespace>
+    <Version>0.2.0</Version>
+    <Description>TimeGrid - 纯本地 Windows 11 风格个人时间记录小程序</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="UI\WebAssets\index.html" LogicalName="TimeGrid.UI.WebAssets.index.html" />
+  </ItemGroup>
+</Project>

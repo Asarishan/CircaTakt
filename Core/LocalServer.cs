@@ -1,0 +1,432 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using TimeGrid.Models;
+
+namespace TimeGrid.Core;
+
+/// <summary>
+/// 纯本机环回 (127.0.0.1) 轻量 HTTP 服务，负责提供内嵌的结构主义 UI 与本地配置/统计 REST API。
+/// 零外网暴露、零额外第三方 Web 框架依赖。
+/// </summary>
+public sealed class LocalServer : IDisposable
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private readonly ConfigStore _store;
+    private readonly ActivityTracker _tracker;
+    private readonly ReportEngine _reports;
+    private readonly HttpListener _listener = new();
+    private readonly CancellationTokenSource _cts = new();
+    private readonly byte[] _indexHtmlBytes;
+    private Task? _loopTask;
+
+    public Func<string, string?>? FolderPickerHandler { get; set; }
+    public int Port { get; private set; }
+    public string BaseUrl => $"http://127.0.0.1:{Port}/";
+
+    public LocalServer(ConfigStore store, ActivityTracker tracker, ReportEngine reports)
+    {
+        _store = store;
+        _tracker = tracker;
+        _reports = reports;
+        _indexHtmlBytes = LoadEmbeddedIndexHtml();
+    }
+
+    public void Start(int? preferredPort = null)
+    {
+        Port = preferredPort.HasValue && preferredPort.Value > 0 ? preferredPort.Value : PickFreePort();
+        _listener.Prefixes.Add(BaseUrl);
+        _listener.Start();
+        _loopTask = Task.Run(() => ServeLoopAsync(_cts.Token));
+    }
+
+    private static int PickFreePort()
+    {
+        using var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        int port = ((IPEndPoint)l.LocalEndpoint).Port;
+        l.Stop();
+        return port;
+    }
+
+    private static byte[] LoadEmbeddedIndexHtml()
+    {
+        var asm = Assembly.GetExecutingAssembly();
+        const string resName = "TimeGrid.UI.WebAssets.index.html";
+        using var stream = asm.GetManifestResourceStream(resName);
+        if (stream != null)
+        {
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
+        }
+        // 开发兜底：从磁盘相对路径加载
+        var diskPath = Path.Combine(AppContext.BaseDirectory, "UI", "WebAssets", "index.html");
+        if (File.Exists(diskPath))
+            return File.ReadAllBytes(diskPath);
+
+        return Encoding.UTF8.GetBytes("<html><body><h1>TimeGrid UI resource missing</h1></body></html>");
+    }
+
+    private async Task ServeLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested && _listener.IsListening)
+        {
+            HttpListenerContext ctx;
+            try
+            {
+                ctx = await _listener.GetContextAsync();
+            }
+            catch
+            {
+                break;
+            }
+            _ = Task.Run(() => HandleRequestAsync(ctx), ct);
+        }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext ctx)
+    {
+        var req = ctx.Request;
+        var res = ctx.Response;
+        res.Headers["Cache-Control"] = "no-store";
+
+        try
+        {
+            var path = req.Url?.AbsolutePath ?? "/";
+            var method = req.HttpMethod.ToUpperInvariant();
+
+            if (method == "GET" && (path == "/" || path == "/index.html"))
+            {
+                res.ContentType = "text/html; charset=utf-8";
+                res.ContentLength64 = _indexHtmlBytes.Length;
+                await res.OutputStream.WriteAsync(_indexHtmlBytes);
+                res.Close();
+                return;
+            }
+
+            if (method == "GET" && path == "/api/status")
+            {
+                await WriteJsonAsync(res, new
+                {
+                    paused = _tracker.IsPaused,
+                    live_process = _tracker.LiveProcess,
+                    live_path = _tracker.LivePath,
+                    live_tag_id = _tracker.LiveTagId,
+                    data_dir = _store.DataDir,
+                    default_data_dir = _store.DefaultDataDir,
+                    is_custom_data_dir = _store.IsCustomDataDir,
+                    reports_dir = _store.ReportsDir,
+                    version = "0.2.0"
+                });
+                return;
+            }
+
+            if (method == "POST" && path == "/api/data-dir")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                string? newPath = body.ValueKind == JsonValueKind.Object
+                    && body.TryGetProperty("path", out var pEl)
+                    && pEl.ValueKind == JsonValueKind.String
+                    ? pEl.GetString()
+                    : null;
+                bool copyExisting = !(body.ValueKind == JsonValueKind.Object
+                    && body.TryGetProperty("copy_existing", out var cEl)
+                    && cEl.ValueKind == JsonValueKind.False);
+
+                var applied = _store.ChangeDataDirectory(newPath, copyExisting);
+                await WriteJsonAsync(res, new
+                {
+                    ok = true,
+                    data_dir = applied,
+                    is_custom_data_dir = _store.IsCustomDataDir
+                });
+                return;
+            }
+
+            if (method == "POST" && path == "/api/pick-data-dir")
+            {
+                if (FolderPickerHandler == null)
+                {
+                    await WriteJsonAsync(res, new { ok = false, cancelled = true, error = "当前模式不支持图形文件夹选择" });
+                    return;
+                }
+                var picked = FolderPickerHandler(_store.DataDir);
+                if (string.IsNullOrWhiteSpace(picked))
+                {
+                    await WriteJsonAsync(res, new { ok = true, cancelled = true, data_dir = _store.DataDir });
+                    return;
+                }
+                var applied = _store.ChangeDataDirectory(picked, copyLogsIfTargetEmpty: true);
+                await WriteJsonAsync(res, new
+                {
+                    ok = true,
+                    cancelled = false,
+                    data_dir = applied,
+                    is_custom_data_dir = _store.IsCustomDataDir
+                });
+                return;
+            }
+
+            if (method == "POST" && path == "/api/pause")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("paused", out var pEl))
+                    _tracker.SetPaused(pEl.GetBoolean());
+                else
+                    _tracker.TogglePaused();
+
+                await WriteJsonAsync(res, new { paused = _tracker.IsPaused });
+                return;
+            }
+
+            if (method == "GET" && path == "/api/config")
+            {
+                await WriteJsonAsync(res, _store.Snapshot());
+                return;
+            }
+
+            if (method == "POST" && path == "/api/config")
+            {
+                var patch = await ReadJsonBodyAsync<JsonElement>(req);
+                _store.Update(cfg =>
+                {
+                    if (patch.TryGetProperty("poll_interval_seconds", out var v)) cfg.PollIntervalSeconds = Math.Clamp(v.GetInt32(), 2, 60);
+                    if (patch.TryGetProperty("idle_threshold_seconds", out var v2)) cfg.IdleThresholdSeconds = Math.Clamp(v2.GetInt32(), 60, 3600);
+                    if (patch.TryGetProperty("use_builtin_presets", out var v3)) cfg.UseBuiltinPresets = v3.GetBoolean();
+                    if (patch.TryGetProperty("browser_context_override", out var v4))
+                    {
+                        cfg.BrowserContextOverride = v4.GetBoolean();
+                        if (!patch.TryGetProperty("parallel_override_mode", out _))
+                            cfg.ParallelOverrideMode = cfg.BrowserContextOverride ? "browser" : "off";
+                    }
+                    if (patch.TryGetProperty("parallel_override_mode", out var pmEl))
+                    {
+                        var pm = pmEl.GetString()?.ToLowerInvariant() ?? "browser";
+                        cfg.ParallelOverrideMode = pm is "global" or "browser" or "off" ? pm : "browser";
+                        cfg.BrowserContextOverride = cfg.ParallelOverrideMode != "off";
+                    }
+                    if (patch.TryGetProperty("auto_archive_weekly", out var v5)) cfg.AutoArchiveWeekly = v5.GetBoolean();
+                    if (patch.TryGetProperty("auto_start", out var v6)) cfg.AutoStart = v6.GetBoolean();
+                    if (patch.TryGetProperty("close_to_tray", out var v8)) cfg.CloseToTray = v8.GetBoolean();
+                    if (patch.TryGetProperty("theme", out var v7)) cfg.Theme = v7.GetString() == "dark" ? "dark" : "light";
+                });
+                await WriteJsonAsync(res, _store.Snapshot());
+                return;
+            }
+
+            if (method == "GET" && path == "/api/report")
+            {
+                var range = req.QueryString["range"] ?? "7d";
+                await WriteJsonAsync(res, _reports.BuildReport(range));
+                return;
+            }
+
+            if (method == "GET" && path == "/api/processes")
+            {
+                int days = int.TryParse(req.QueryString["days"], out var d) ? Math.Clamp(d, 1, 365) : 30;
+                await WriteJsonAsync(res, _reports.BuildProcessInventory(days));
+                return;
+            }
+
+            if (method == "POST" && path == "/api/rules/manual")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                var proc = body.GetProperty("process").GetString()?.Trim().ToLowerInvariant() ?? "";
+                string? tagId = body.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                    ? tEl.GetString()?.Trim()
+                    : null;
+
+                if (!string.IsNullOrEmpty(proc))
+                {
+                    _store.Update(cfg =>
+                    {
+                        if (string.IsNullOrEmpty(tagId) || tagId == "__auto__")
+                            cfg.ManualRules.Remove(proc);
+                        else
+                            cfg.ManualRules[proc] = tagId;
+                    });
+                }
+                await WriteJsonAsync(res, new { ok = true });
+                return;
+            }
+
+            if (method == "POST" && path == "/api/rules/path")
+            {
+                var body = await ReadJsonBodyAsync<PathRule>(req);
+                if (body != null && !string.IsNullOrWhiteSpace(body.ProcessContains) && !string.IsNullOrWhiteSpace(body.TagId))
+                {
+                    body.Id = string.IsNullOrWhiteSpace(body.Id) ? Guid.NewGuid().ToString("N")[..8] : body.Id;
+                    _store.Update(cfg =>
+                    {
+                        cfg.PathRules.RemoveAll(r => r.Id == body.Id);
+                        cfg.PathRules.Add(body);
+                    });
+                }
+                await WriteJsonAsync(res, _store.Snapshot().PathRules);
+                return;
+            }
+
+            if (method == "DELETE" && path == "/api/rules/path")
+            {
+                var id = req.QueryString["id"] ?? "";
+                _store.Update(cfg => cfg.PathRules.RemoveAll(r => r.Id == id));
+                await WriteJsonAsync(res, _store.Snapshot().PathRules);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/tags")
+            {
+                var body = await ReadJsonBodyAsync<TagDef>(req);
+                if (body != null && !string.IsNullOrWhiteSpace(body.Name))
+                {
+                    _store.Update(cfg =>
+                    {
+                        var existing = !string.IsNullOrWhiteSpace(body.Id)
+                            ? cfg.Tags.FirstOrDefault(t => t.Id == body.Id)
+                            : null;
+                        if (existing != null)
+                        {
+                            existing.Name = body.Name.Trim();
+                            if (!string.IsNullOrWhiteSpace(body.Color)) existing.Color = body.Color.Trim();
+                            if (!string.IsNullOrWhiteSpace(body.Role)) existing.Role = body.Role.Trim();
+                        }
+                        else
+                        {
+                            var newId = "tag_" + Guid.NewGuid().ToString("N")[..6];
+                            // 插在 untagged 之前
+                            int idx = cfg.Tags.FindIndex(t => t.Id == "untagged");
+                            var def = new TagDef
+                            {
+                                Id = newId,
+                                Name = body.Name.Trim(),
+                                Color = string.IsNullOrWhiteSpace(body.Color) ? "#5B4B8A" : body.Color.Trim(),
+                                Role = string.IsNullOrWhiteSpace(body.Role) ? "other" : body.Role.Trim(),
+                                Builtin = false
+                            };
+                            if (idx >= 0) cfg.Tags.Insert(idx, def);
+                            else cfg.Tags.Add(def);
+                        }
+                    });
+                }
+                await WriteJsonAsync(res, _store.Snapshot().Tags);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/tags/reorder")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("order", out var ordEl) && ordEl.ValueKind == JsonValueKind.Array)
+                {
+                    var desired = ordEl.EnumerateArray()
+                        .Where(x => x.ValueKind == JsonValueKind.String)
+                        .Select(x => x.GetString() ?? "")
+                        .Where(s => !string.IsNullOrEmpty(s) && s != "untagged")
+                        .ToList();
+
+                    _store.Update(cfg =>
+                    {
+                        var map = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+                        var reordered = new List<TagDef>();
+                        foreach (var id in desired)
+                        {
+                            if (map.Remove(id, out var tag))
+                                reordered.Add(tag);
+                        }
+                        foreach (var remain in map.Values.Where(t => t.Id != "untagged"))
+                            reordered.Add(remain);
+                        if (map.TryGetValue("untagged", out var untagged))
+                            reordered.Add(untagged);
+                        cfg.Tags = reordered;
+                    });
+                }
+                await WriteJsonAsync(res, _store.Snapshot().Tags);
+                return;
+            }
+
+            if (method == "DELETE" && path == "/api/tags")
+            {
+                var id = req.QueryString["id"] ?? "";
+                if (!string.IsNullOrEmpty(id) && id != "untagged")
+                {
+                    _store.Update(cfg =>
+                    {
+                        var target = cfg.Tags.FirstOrDefault(t => t.Id == id);
+                        if (target != null && !target.Builtin)
+                        {
+                            cfg.Tags.Remove(target);
+                            foreach (var k in cfg.ManualRules.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
+                                cfg.ManualRules.Remove(k);
+                        }
+                    });
+                }
+                await WriteJsonAsync(res, _store.Snapshot().Tags);
+                return;
+            }
+
+            if (method == "POST" && path == "/api/export")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                var range = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("range", out var rEl)
+                    ? rEl.GetString() ?? "7d"
+                    : "7d";
+                var savedPath = _reports.ExportStandaloneHtml(range);
+                await WriteJsonAsync(res, new { path = savedPath });
+                return;
+            }
+
+            if (method == "POST" && path == "/api/open-folder")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                var which = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("target", out var tEl)
+                    ? tEl.GetString() ?? "data"
+                    : "data";
+                var dir = which == "reports" ? _store.ReportsDir : _store.DataDir;
+                Directory.CreateDirectory(dir);
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+                await WriteJsonAsync(res, new { ok = true, path = dir });
+                return;
+            }
+
+            res.StatusCode = 404;
+            await WriteJsonAsync(res, new { error = "Not Found" });
+        }
+        catch (Exception ex)
+        {
+            res.StatusCode = 500;
+            await WriteJsonAsync(res, new { error = ex.Message });
+        }
+    }
+
+    private static async Task<T?> ReadJsonBodyAsync<T>(HttpListenerRequest req)
+    {
+        using var sr = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
+        var raw = await sr.ReadToEndAsync();
+        if (string.IsNullOrWhiteSpace(raw)) return default;
+        return JsonSerializer.Deserialize<T>(raw, JsonOpts);
+    }
+
+    private static async Task WriteJsonAsync(HttpListenerResponse res, object obj)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(obj));
+        res.ContentType = "application/json; charset=utf-8";
+        res.ContentLength64 = bytes.Length;
+        await res.OutputStream.WriteAsync(bytes);
+        res.Close();
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        try { _listener.Stop(); } catch { }
+        try { _listener.Close(); } catch { }
+        _cts.Dispose();
+    }
+}
