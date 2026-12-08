@@ -232,12 +232,45 @@
   .rec-dot.paused { background: var(--text-3); }
 
   /* Right Column */
-  .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .main-col {
+    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    background: var(--bg);
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Unified Frosted Ambient Canvas Layer (Today: 3-Hand Particle Clock | Other Views: Dijiang Frosted Dot Matrix) */
+  .main-ambient-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    display: none;
+    overflow: hidden;
+  }
+  .main-col.ambient-on .main-ambient-wrap { display: block; }
+  .main-ambient-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: blur(1.15px);
+    opacity: 0.94;
+  }
+  .main-ambient-veil {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 85% 85% at 45% 48%, rgba(20, 21, 25, 0.08) 0%, rgba(20, 21, 25, 0.36) 100%);
+    backdrop-filter: blur(0.6px);
+  }
+  :root[data-theme="light"] .main-ambient-veil {
+    background: radial-gradient(ellipse 85% 85% at 45% 48%, rgba(246, 248, 251, 0.12) 0%, rgba(246, 248, 251, 0.44) 100%);
+  }
 
   /* Frameless Top Bar */
   .topbar {
     height: 44px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: flex-end;
+    position: relative; z-index: 5;
   }
   .topbar-drag { flex: 1; height: 100%; }
   .win-controls { display: flex; height: 100%; }
@@ -253,6 +286,7 @@
   .scroll-area {
     flex: 1; min-height: 0; overflow-y: auto;
     padding: 4px 36px 48px;
+    position: relative; z-index: 2;
   }
   .scroll-area::-webkit-scrollbar { width: 7px; height: 7px; }
   .scroll-area::-webkit-scrollbar-track { background: transparent; }
@@ -268,13 +302,25 @@
   }
   .page-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 
-  /* Surface Cards (Borderless tonal layering + soft ambient elevation in light mode) */
+  /* Surface Cards (Borderless tonal layering; subtle frosted glass when ambient particle matrix is on) */
   .card {
     background: var(--surface);
     border-radius: 14px;
     padding: 20px 24px;
     margin-bottom: 18px;
     box-shadow: var(--card-shadow);
+  }
+  .main-col.ambient-on .card:not(.today-stage-card),
+  .main-col.ambient-on .set-card {
+    background: rgba(30, 32, 38, 0.82);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.055);
+  }
+  :root[data-theme="light"] .main-col.ambient-on .card:not(.today-stage-card),
+  :root[data-theme="light"] .main-col.ambient-on .set-card {
+    background: rgba(255, 255, 255, 0.84);
+    border: 1px solid rgba(15, 23, 42, 0.055);
   }
   .card-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -419,35 +465,6 @@
     color: var(--text);
   }
   .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
-
-  /* Frosted Ambient Particle 3-Hand Clock Field (Today View Only) */
-  .ambient-bg-wrap {
-    position: absolute;
-    inset: -16px;
-    z-index: 0;
-    pointer-events: none;
-    display: none;
-    overflow: hidden;
-    -webkit-mask-image: radial-gradient(ellipse 86% 84% at 40% 52%, rgba(0,0,0,0.96) 24%, rgba(0,0,0,0.58) 64%, transparent 100%);
-    mask-image: radial-gradient(ellipse 86% 84% at 40% 52%, rgba(0,0,0,0.96) 24%, rgba(0,0,0,0.58) 64%, transparent 100%);
-  }
-  .card.today-stage-card.ambient-on .ambient-bg-wrap { display: block; }
-  .ambient-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-    filter: blur(1.35px);
-    opacity: 0.92;
-  }
-  .ambient-frost-veil {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(ellipse 75% 75% at 38% 52%, rgba(20, 21, 25, 0.10) 0%, rgba(20, 21, 25, 0.34) 100%);
-    backdrop-filter: blur(0.6px);
-  }
-  :root[data-theme="light"] .ambient-frost-veil {
-    background: radial-gradient(ellipse 75% 75% at 38% 52%, rgba(246, 248, 251, 0.14) 0%, rgba(246, 248, 251, 0.42) 100%);
-  }
 
   /* 70/30 <-> 40/60 Split Container */
   .today-split {
@@ -1117,7 +1134,11 @@
   </aside>
 
   <!-- Main Content -->
-  <div class="main-col">
+  <div id="main-col" class="main-col">
+    <div id="main-ambient-wrap" class="main-ambient-wrap" aria-hidden="true">
+      <canvas id="ambient-clock-canvas" class="main-ambient-canvas"></canvas>
+      <div class="main-ambient-veil"></div>
+    </div>
     <div class="topbar">
       <div id="top-drag" class="topbar-drag"></div>
       <div class="win-controls">
@@ -1152,10 +1173,6 @@
 
         <!-- Primary Screen Time Card -->
         <div id="hero-card" class="card">
-          <div id="ambient-bg-wrap" class="ambient-bg-wrap" aria-hidden="true">
-            <canvas id="ambient-clock-canvas" class="ambient-canvas"></canvas>
-            <div class="ambient-frost-veil"></div>
-          </div>
           <div class="hero-row">
             <div>
               <div style="display:flex;align-items:center">
@@ -1266,8 +1283,8 @@
           </div>
           <div class="set-row">
             <div>
-              <div class="set-name">今日动态磨砂粒子背景</div>
-              <div class="set-hint">在今日大表盘后呈现磨砂放大三针粒子时钟，随秒轻呼、整分律动</div>
+              <div class="set-name">动态磨砂粒子背景</div>
+              <div class="set-hint">今日页呈现随秒呼吸的磨砂三针粒子时钟，其余页面呈现磨砂点阵粒子背景板</div>
             </div>
             <label class="switch"><input id="set-ambient-bg" type="checkbox" checked /><span class="switch-track"></span></label>
           </div>
@@ -1601,9 +1618,8 @@
     const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
 
-    // Toggle scenic 70/30 <-> 40/60 split stage & frosted ambient particle clock on Today view
+    // Toggle scenic 70/30 <-> 40/60 split stage on Today view
     $('hero-card').classList.toggle('today-stage-card', isTodayView);
-    $('hero-card').classList.toggle('ambient-on', isTodayView && state.config?.ambient_clock_bg !== false);
     $('hero-body').className = isTodayView
       ? `today-split${state.todaySplit === 'apps' ? ' apps-expanded' : ''}`
       : '';
@@ -1748,14 +1764,18 @@
     syncAmbientClockBg();
   }
 
-  // ==================== Frosted Ambient Particle 3-Hand Clock Field ====================
+  // ==================== Unified Frosted Ambient Engine ====================
+  // Mode 'clock' (Today): Enlarged Frosted 3-Hand Particle Clock (1s breath, 1m wave)
+  // Mode 'matrix' (Other Views): Endfield Dijiang Architectural Frosted Micro-Dot Matrix
   const ambientEngine = (() => {
     let rafId = 0;
     let running = false;
+    let mode = 'clock'; // 'clock' | 'matrix'
     let canvas = null, ctx = null;
     let W = 0, H = 0, dpr = 1;
-    let curCxRatio = 0.35;
+    let curCxRatio = 0.36;
     let lastSec = -1, lastMin = -1;
+    let lastMatrixDraw = 0;
     const waves = []; // { r, maxR, speed, width, strength, isMinute }
 
     // Pre-allocated static particle populations (0 GC per frame)
@@ -1813,23 +1833,77 @@
       if (timeEl.innerHTML !== next) timeEl.innerHTML = next;
     }
 
+    function drawDijiangMatrix(t) {
+      const isLight = document.documentElement.dataset.theme === 'light';
+      ctx.clearRect(0, 0, W, H);
+
+      const step = 18;
+      const cols = Math.ceil(W / step) + 1;
+      const rows = Math.ceil(H / step) + 1;
+      const offX = (W - (cols - 1) * step) * 0.5;
+      const offY = (H - (rows - 1) * step) * 0.5;
+
+      // Calm Endfield Dijiang frosted dot-matrix palette: cool industrial slate micro-dots + quiet warm-coral/blue anchor nodes
+      const dotRgb = isLight ? '94, 110, 138' : '152, 166, 192';
+      const anchorRgb = isLight ? '194, 96, 82' : '226, 112, 96';
+
+      for (let gy = 0; gy < rows; gy++) {
+        const y = offY + gy * step;
+        const ny = y / H;
+        // Soft vertical atmospheric vignette (subtle top/bottom breathing fade)
+        const vFade = 0.55 + 0.45 * Math.sin(ny * Math.PI);
+
+        for (let gx = 0; gx < cols; gx++) {
+          const x = offX + gx * step;
+          const isAnchor = (gx % 5 === 0 && gy % 5 === 0);
+
+          // Slow calm architectural light drift across the frosted glass panel
+          const wave1 = Math.sin(gx * 0.13 + gy * 0.09 - t * 0.48) * 0.5 + 0.5;
+          const wave2 = Math.cos(gx * 0.06 - gy * 0.12 + t * 0.28) * 0.5 + 0.5;
+          const lum = wave1 * 0.65 + wave2 * 0.35;
+
+          if (isAnchor) {
+            const a = (isLight ? 0.14 : 0.18) + lum * (isLight ? 0.16 : 0.24);
+            ctx.fillStyle = `rgba(${anchorRgb}, ${(a * vFade).toFixed(3)})`;
+            const r = 1.65 + lum * 0.55;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const a = (isLight ? 0.055 : 0.065) + lum * (isLight ? 0.075 : 0.095);
+            ctx.fillStyle = `rgba(${dotRgb}, ${(a * vFade).toFixed(3)})`;
+            ctx.fillRect(x - 0.85, y - 0.85, 1.7, 1.7);
+          }
+        }
+      }
+    }
+
     function drawFrame(ts) {
       if (!running) return;
       rafId = requestAnimationFrame(drawFrame);
       if (document.hidden || !ctx || W < 10 || H < 10) return;
 
       const t = ts * 0.001;
+
+      if (mode === 'matrix') {
+        // Gentle 24fps throttle for ultra-calm matrix drift (negligible CPU/GPU)
+        if (ts - lastMatrixDraw < 40) return;
+        lastMatrixDraw = ts;
+        drawDijiangMatrix(t);
+        return;
+      }
+
       const now = new Date();
       const sec = now.getSeconds();
       const ms = now.getMilliseconds();
       const min = now.getMinutes();
       const hr = now.getHours();
 
-      const R = Math.min(W, H) * 0.44;
-      const tgtRatio = state.todaySplit === 'apps' ? 0.17 : 0.36;
+      const R = Math.min(W, H) * 0.40;
+      const tgtRatio = state.todaySplit === 'apps' ? 0.20 : 0.38;
       curCxRatio += (tgtRatio - curCxRatio) * 0.07;
       const cx = W * curCxRatio;
-      const cy = H * 0.52;
+      const cy = H * 0.54;
 
       // Emit 1-second subtle breath & 1-minute strong resonance wave
       if (lastSec !== -1 && sec !== lastSec) {
@@ -1855,14 +1929,12 @@
       }
 
       const isLight = document.documentElement.dataset.theme === 'light';
-      // Restrained cool silver-cyan / mist-slate palette (never harsh neon)
       const baseRgb = isLight ? '76, 102, 146' : '138, 178, 214';
       const pulseRgb = isLight ? '54, 118, 212' : '116, 206, 242';
       const minRgb = isLight ? '106, 86, 214' : '168, 152, 246';
 
       ctx.clearRect(0, 0, W, H);
 
-      // Oblique foreshortening echoing the foreground tilted clock plane
       const tiltY = 0.74;
       const cosRot = Math.cos(-0.21), sinRot = Math.sin(-0.21);
       function project(lx, ly) {
@@ -1871,7 +1943,6 @@
         return [cx + rx, cy + ry];
       }
 
-      // Soft wavefront halo for active minute resonance wave
       for (let wi = 0; wi < waves.length; wi++) {
         const w = waves[wi];
         const prog = w.r / w.maxR;
@@ -1890,7 +1961,6 @@
         ctx.restore();
       }
 
-      // Helper to evaluate combined wave excitation at radial distance d
       function evalWave(d) {
         let boost = 0, disp = 0, isMinHit = 0;
         for (let wi = 0; wi < waves.length; wi++) {
@@ -1908,7 +1978,6 @@
         return [boost, disp, isMinHit];
       }
 
-      // 1) Outer Diffusing Particle Wave Field
       for (let i = 0; i < fieldPts.length; i++) {
         const p = fieldPts[i];
         const drift = Math.sin(t * 0.55 + p.phase) * 5.5 + Math.cos(p.a * p.waveFreq - t * 0.35) * 4.0;
@@ -1928,7 +1997,6 @@
         ctx.fill();
       }
 
-      // 2) Condensed Enlarged Ghost Clock Ring
       for (let i = 0; i < ringPts.length; i++) {
         const p = ringPts[i];
         const baseD = p.rNorm * R + Math.sin(t * 0.9 + p.phase) * 2.2;
@@ -1945,8 +2013,6 @@
         ctx.fill();
       }
 
-      // 3) Real 3-Hand Clock Condensed From Particles (Hour, Minute, Second)
-      // Smooth elastic settle on each 1-second tick for crisp horological feel
       const tickEase = Math.min(1, ms / 180);
       const smoothSec = sec + (1 - Math.pow(1 - tickEase, 3)) * 0.12;
       const secAngle = ((smoothSec / 60) * Math.PI * 2) - Math.PI / 2;
@@ -1975,7 +2041,6 @@
       drawParticleHand(minAngle, R * 0.78, 42, 2.5, 1.65, baseRgb, isLight ? 0.38 : 0.48);
       drawParticleHand(secAngle, R * 0.94, 46, 1.5, 1.35, minRgb, isLight ? 0.46 : 0.58);
 
-      // Subtle luminous breathing node at the tip of the real second hand
       const breath = Math.max(0, 1 - ms / 750);
       const [tipX, tipY] = project(Math.cos(secAngle) * (R * 0.95), Math.sin(secAngle) * (R * 0.95));
       ctx.fillStyle = `rgba(${pulseRgb}, ${(0.22 + breath * 0.42).toFixed(3)})`;
@@ -1987,7 +2052,15 @@
     let ro = null;
 
     return {
-      start() {
+      setMode(nextMode) {
+        if (mode !== nextMode) {
+          mode = nextMode;
+          waves.length = 0;
+          lastMatrixDraw = 0;
+        }
+      },
+      start(nextMode) {
+        if (nextMode) this.setMode(nextMode);
         canvas = $('ambient-clock-canvas');
         if (!canvas) return;
         ctx = canvas.getContext('2d');
@@ -2015,10 +2088,14 @@
   })();
 
   function syncAmbientClockBg() {
-    const enabled = state.tab === 'overview' && state.range === 'today' && state.config?.ambient_clock_bg !== false;
-    $('hero-card')?.classList.toggle('ambient-on', enabled);
-    if (enabled) ambientEngine.start();
-    else ambientEngine.stop();
+    const enabled = state.config?.ambient_clock_bg !== false;
+    $('main-col')?.classList.toggle('ambient-on', enabled);
+    if (!enabled || document.hidden) {
+      ambientEngine.stop();
+      return;
+    }
+    const nextMode = (state.tab === 'overview' && state.range === 'today') ? 'clock' : 'matrix';
+    ambientEngine.start(nextMode);
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) ambientEngine.stop();
