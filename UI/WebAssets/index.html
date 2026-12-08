@@ -22,11 +22,16 @@
     --success: #30D158;
     --untagged: #545458;
     --heat-empty: #2C2C2E;
-    --dial-bg-inner: #2A2A2D;
-    --dial-bg-outer: #1E1E21;
-    --dial-elapsed: rgba(255, 255, 255, 0.05);
-    --dial-hand: #F5F5F7;
-    --dial-pivot: #3A3A3D;
+    --stage-top: #26272B;
+    --stage-bot: #18191C;
+    --dial-dish-hi: #303136;
+    --dial-dish-lo: #1B1C20;
+    --dial-rim-track: rgba(255, 255, 255, 0.055);
+    --dial-rim-elapsed: rgba(255, 255, 255, 0.11);
+    --dial-hand-hi: #B59EF8;
+    --dial-hand-lo: #8E73DF;
+    --dial-pivot-hi: #42434A;
+    --dial-pivot-lo: #232429;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.48);
     --font: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
   }
@@ -48,11 +53,16 @@
     --success: #34C759;
     --untagged: #C7C7CC;
     --heat-empty: #E8E8ED;
-    --dial-bg-inner: #F7F7FA;
-    --dial-bg-outer: #EAEAEF;
-    --dial-elapsed: rgba(0, 0, 0, 0.045);
-    --dial-hand: #1D1D1F;
-    --dial-pivot: #D1D1D6;
+    --stage-top: #FAFAFC;
+    --stage-bot: #ECEEF3;
+    --dial-dish-hi: #FFFFFF;
+    --dial-dish-lo: #E3E5EC;
+    --dial-rim-track: rgba(0, 0, 0, 0.055);
+    --dial-rim-elapsed: rgba(0, 0, 0, 0.11);
+    --dial-hand-hi: #9D83F0;
+    --dial-hand-lo: #7B5FD6;
+    --dial-pivot-hi: #FFFFFF;
+    --dial-pivot-lo: #D4D6DF;
     --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.14);
   }
 
@@ -257,14 +267,100 @@
   }
   .heat-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
-  /* 24-Hour Circular Clock Dial (Today View) */
-  .dial-wrap {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 4px 0 6px;
+  /* Scenic Tilted 24-Hour Sculptural Clock Stage (Today View) */
+  .card.today-stage-card {
+    background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bot) 100%);
+    border-radius: 16px;
+    padding: 24px 28px 22px;
+    min-height: calc(100vh - 148px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
   }
-  .dial-svg { width: 100%; max-width: 326px; height: auto; display: block; overflow: visible; }
-  .dial-slice { cursor: pointer; transition: opacity .15s; }
-  .dial-slice:hover { opacity: 1 !important; filter: brightness(1.08); }
+  .card.today-stage-card .hero-row {
+    margin-bottom: 0;
+    position: relative;
+    z-index: 3;
+  }
+  .clock-hud-right {
+    text-align: right;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .clock-hud-date {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 4px;
+    line-height: 1;
+  }
+  .clock-hud-daynum { font-size: 15px; font-weight: 500; color: var(--text); }
+  .clock-hud-sup { font-size: 10px; font-weight: 500; color: var(--text-2); letter-spacing: 0.06em; margin-top: 1px; }
+  .clock-hud-time {
+    font-size: 32px;
+    font-weight: 300;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    color: var(--text);
+  }
+  .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
+
+  .dial-scene {
+    flex: 1;
+    min-height: 410px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    perspective: 1150px;
+    perspective-origin: 50% 48%;
+    margin: -14px 0 -10px;
+  }
+  .dial-tilt-plane {
+    width: min(610px, 80vw);
+    height: min(610px, 80vw);
+    max-width: 610px;
+    max-height: 610px;
+    position: relative;
+    transform: rotateX(44deg) rotateZ(-14deg);
+    transform-style: preserve-3d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dial-floor-shadow {
+    position: absolute;
+    width: 78%;
+    height: 78%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,0,0,0.48) 38%, rgba(0,0,0,0.18) 65%, transparent 78%);
+    transform: translate3d(14px, 28px, -24px);
+    filter: blur(18px);
+    pointer-events: none;
+  }
+  :root[data-theme="light"] .dial-floor-shadow {
+    background: radial-gradient(circle, rgba(20,24,38,0.16) 35%, rgba(20,24,38,0.06) 64%, transparent 78%);
+  }
+  .dial-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    overflow: visible;
+    position: relative;
+    z-index: 2;
+  }
+  .dial-rim-seg { cursor: pointer; transition: opacity .16s, filter .16s; }
+  .dial-rim-seg:hover { opacity: 1 !important; filter: brightness(1.15); }
+  .card.today-stage-card .cat-summary {
+    position: relative;
+    z-index: 3;
+    justify-content: center;
+    gap: 14px 28px;
+    padding-top: 4px;
+  }
 
   /* Clickable Category Selector Menu (Trend Card Header) */
   .cat-menu-wrap { position: relative; display: inline-block; }
@@ -527,7 +623,7 @@
         </div>
 
         <!-- Primary Screen Time Card -->
-        <div class="card">
+        <div id="hero-card" class="card">
           <div class="hero-row">
             <div>
               <div style="display:flex;align-items:center">
@@ -540,7 +636,7 @@
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:10px">
-              <span id="hero-clock-meta" class="caption num" style="display:none"></span>
+              <div id="hero-clock-meta" class="clock-hud-right" style="display:none"></div>
               <div class="seg" id="chart-mode-seg">
                 <button data-mode="daily">按天</button>
                 <button data-mode="hourly" class="active">24 小时</button>
@@ -849,7 +945,8 @@
     state.config = cfg;
     state.status = st;
     state.report = rep;
-    const theme = cfg.theme === 'light' ? 'light' : 'dark';
+    const qsTheme = new URLSearchParams(location.search).get('theme');
+    const theme = (qsTheme === 'light' || qsTheme === 'dark') ? qsTheme : (cfg.theme === 'light' ? 'light' : 'dark');
     document.documentElement.dataset.theme = theme;
     postHost({ cmd: 'theme', value: theme });
 
@@ -901,18 +998,27 @@
     const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
 
-    // Hide 按天/24小时 segmented toggle on "今天" view; show live date/time instead
+    // Toggle scenic full-center stage on Today view; hide horizontal ribbon bar on Today
+    $('hero-card').classList.toggle('today-stage-card', isTodayView);
+    $('cat-ribbon').style.display = isTodayView ? 'none' : 'flex';
+
+    // Hide 按天/24小时 segmented toggle on "今天" view; show Edvinas-style date & live clock HUD
     $('chart-mode-seg').style.display = isTodayView ? 'none' : 'inline-flex';
     document.querySelectorAll('#chart-mode-seg button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.chartMode));
 
     const clockMeta = $('hero-clock-meta');
     if (isTodayView) {
       const now = new Date();
+      const monNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
       const wdNames = ['周日','周一','周二','周三','周四','周五','周六'];
       const hh = String(now.getHours()).padStart(2, '0');
       const mm = String(now.getMinutes()).padStart(2, '0');
-      clockMeta.textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${wdNames[now.getDay()]} · ${hh}:${mm}`;
-      clockMeta.style.display = 'inline';
+      clockMeta.innerHTML = `<div class="clock-hud-date">
+          <span class="clock-hud-daynum num">${now.getDate()}</span>
+          <span class="clock-hud-sup">${monNames[now.getMonth()]} · ${wdNames[now.getDay()]}</span>
+        </div>
+        <div class="clock-hud-time num">${hh}<span class="clock-hud-dot">.</span>${mm}</div>`;
+      clockMeta.style.display = 'flex';
     } else {
       clockMeta.style.display = 'none';
     }
@@ -1033,12 +1139,14 @@
 
   function renderClockDial(d, tags, isLiveToday) {
     const tm = tagMap();
-    const cx = 160, cy = 152, rDial = 114, rOut = 104, rIn = 20;
+    const isLight = document.documentElement.dataset.theme === 'light';
+    const cx = 300, cy = 300;
+    const rRimIn = 216, rRimOut = 232;
     const now = new Date();
     const nowMin = isLiveToday ? (now.getHours() * 60 + now.getMinutes()) : 1440;
     const nowDeg = (nowMin / 1440) * 360;
 
-    // Build timeline slices (use high-res 5m timeline if available, fallback to hourly)
+    // Build 5-min timeline slices (fallback to hourly if empty)
     let slices = (d.timeline || []).map(s => ({
       start: s.start_min,
       end: isLiveToday ? Math.min(s.end_min, Math.max(s.start_min + 5, nowMin)) : s.end_min,
@@ -1058,71 +1166,136 @@
       }
     }
 
-    let svg = `<div class="dial-wrap"><svg class="dial-svg" viewBox="0 0 320 304">
+    const hiCol = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.09)';
+    const shCol = isLight ? 'rgba(18,22,40,0.14)' : 'rgba(0,0,0,0.52)';
+    const discStroke = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
+    const rimBevelCol = isLight ? '#DCDFE8' : '#15161A';
+
+    let svg = `<div class="dial-scene"><div class="dial-tilt-plane"><div class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
       <defs>
-        <radialGradient id="dialFace" cx="50%" cy="46%" r="54%">
-          <stop offset="0%" stop-color="var(--dial-bg-inner)"/>
-          <stop offset="100%" stop-color="var(--dial-bg-outer)"/>
-        </radialGradient>
-        <filter id="handShadow" x="-30%" y="-30%" width="160%" height="160%">
-          <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#000" flood-opacity="0.35"/>
+        <linearGradient id="discBody" x1="15%" y1="12%" x2="85%" y2="88%">
+          <stop offset="0%" stop-color="var(--dial-dish-hi)"/>
+          <stop offset="100%" stop-color="var(--dial-dish-lo)"/>
+        </linearGradient>
+        <linearGradient id="innerDish" x1="85%" y1="88%" x2="15%" y2="12%">
+          <stop offset="0%" stop-color="var(--dial-dish-hi)"/>
+          <stop offset="100%" stop-color="var(--dial-dish-lo)"/>
+        </linearGradient>
+        <linearGradient id="handGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="var(--dial-hand-hi)"/>
+          <stop offset="100%" stop-color="var(--dial-hand-lo)"/>
+        </linearGradient>
+        <linearGradient id="pivotGrad" x1="20%" y1="15%" x2="85%" y2="85%">
+          <stop offset="0%" stop-color="var(--dial-pivot-hi)"/>
+          <stop offset="100%" stop-color="var(--dial-pivot-lo)"/>
+        </linearGradient>
+        <linearGradient id="ridgeOuterGrad" x1="12%" y1="12%" x2="88%" y2="88%">
+          <stop offset="0%" stop-color="${hiCol}"/>
+          <stop offset="48%" stop-color="transparent"/>
+          <stop offset="100%" stop-color="${shCol}"/>
+        </linearGradient>
+        <linearGradient id="ridgeInnerGrad" x1="88%" y1="88%" x2="12%" y2="12%">
+          <stop offset="0%" stop-color="${hiCol}"/>
+          <stop offset="50%" stop-color="transparent"/>
+          <stop offset="100%" stop-color="${shCol}"/>
+        </linearGradient>
+        <filter id="ridgeBlur" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="12"/>
+        </filter>
+        <filter id="softHandShadow" x="-40%" y="-40%" width="180%" height="180%">
+          <feDropShadow dx="4" dy="9" stdDeviation="6.5" flood-color="#000" flood-opacity="${isLight ? '0.22' : '0.52'}"/>
+        </filter>
+        <filter id="pivotShadow" x="-60%" y="-60%" width="220%" height="220%">
+          <feDropShadow dx="3" dy="6" stdDeviation="4.5" flood-color="#000" flood-opacity="${isLight ? '0.24' : '0.6'}"/>
         </filter>
       </defs>`;
 
-    // Matte sculptural dial body
-    svg += `<circle cx="${cx}" cy="${cy}" r="${rDial}" fill="url(#dialFace)" stroke="var(--hairline)" stroke-width="1"/>`;
+    // Subtle extruded disc base thickness (tilted flat-disc depth cue)
+    svg += `<circle cx="${cx + 4}" cy="${cy + 11}" r="236" fill="${rimBevelCol}" opacity="0.92"/>`;
 
-    // Swept elapsed area from 00:00 to current time (colorless / neutral track)
-    if (nowDeg > 0.2) {
-      svg += `<path d="${sectorPath(cx, cy, rIn, rOut, 0, nowDeg)}" fill="var(--dial-elapsed)"/>`;
+    // Main circular matte timepiece plate
+    svg += `<circle cx="${cx}" cy="${cy}" r="236" fill="url(#discBody)" stroke="${discStroke}" stroke-width="1.2"/>`;
+
+    // Seamless sculpted soft-relief torus ridge (zero overlap seams)
+    svg += `<g filter="url(#ridgeBlur)">
+      <circle cx="${cx}" cy="${cy}" r="180" fill="none" stroke="url(#ridgeOuterGrad)" stroke-width="28"/>
+      <circle cx="${cx}" cy="${cy}" r="154" fill="none" stroke="url(#ridgeInnerGrad)" stroke-width="20"/>
+    </g>`;
+
+    // Gently concave inner dish (100% pure matte interior, zero interior color wedges)
+    svg += `<circle cx="${cx}" cy="${cy}" r="154" fill="url(#innerDish)" opacity="0.88"/>`;
+    // Whisper-fine architectural inner hairline (nod to astronomical reference)
+    svg += `<circle cx="${cx}" cy="${cy}" r="134" fill="none" stroke="${discStroke}" stroke-width="0.9" stroke-dasharray="2 6" opacity="0.7"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="208" fill="none" stroke="${discStroke}" stroke-width="0.9" opacity="0.7"/>`;
+
+    // Outer Edge Time-Block Bezel Track (unfilled interior; all time-blocks live along the rim!)
+    svg += `<path d="${sectorPath(cx, cy, rRimIn, rRimOut, 0, 359.95)}" fill="var(--dial-rim-track)"/>`;
+    if (nowDeg > 0.3) {
+      svg += `<path d="${sectorPath(cx, cy, rRimIn, rRimOut, 0, nowDeg)}" fill="var(--dial-rim-elapsed)"/>`;
     }
 
-    // Subtle concentric guide rings
-    svg += `<circle cx="${cx}" cy="${cy}" r="${rOut}" fill="none" stroke="var(--hairline)" stroke-width="0.8"/>`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="61" fill="none" stroke="var(--hairline)" stroke-width="0.7" stroke-dasharray="2 4" opacity="0.7"/>`;
-
-    // Active category swept wedges
+    // Colored time-block arcs along the outer rim
     slices.forEach((s, idx) => {
-      const sDeg = (s.start / 1440) * 360;
-      const eDeg = (s.end / 1440) * 360;
-      if (eDeg - sDeg < 0.2) return;
+      let sDeg = (s.start / 1440) * 360;
+      let eDeg = (s.end / 1440) * 360;
+      if (eDeg - sDeg < 0.25) return;
+      // Subtle crisp micro-separation between adjacent blocks when wide enough
+      if (eDeg - sDeg > 1.2) { sDeg += 0.22; eDeg -= 0.22; }
       const col = tagColor(s.tag_id);
-      const op = state.filterTagId && state.filterTagId !== s.tag_id ? '0.12' : '0.9';
-      svg += `<path class="dial-slice" data-si="${idx}" d="${sectorPath(cx, cy, rIn, rOut, sDeg, eDeg)}" fill="${col}" opacity="${op}"/>`;
+      const op = state.filterTagId && state.filterTagId !== s.tag_id ? '0.14' : '0.94';
+      svg += `<path class="dial-rim-seg" data-si="${idx}" d="${sectorPath(cx, cy, rRimIn, rRimOut, sDeg, eDeg)}" fill="${col}" opacity="${op}"/>`;
     });
 
-    // 24-hour perimeter ticks & clean numerals (00 top, 06 right, 12 bottom, 18 left)
+    // Delicate 24h horological perimeter ticks, tiny cardinal triangles & numerals
     for (let h = 0; h < 24; h++) {
       const deg = (h / 24) * 360;
       const isMajor = h % 6 === 0;
       const isMid = h % 3 === 0 && !isMajor;
-      const tickIn = isMajor ? rDial - 6 : (isMid ? rDial - 4 : rDial - 2.5);
-      const tickOut = rDial;
-      const [x1, y1] = polar(cx, cy, tickIn, deg);
-      const [x2, y2] = polar(cx, cy, tickOut, deg);
-      svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMajor ? 'var(--text-2)' : 'var(--hairline-strong)'}" stroke-width="${isMajor ? 1.5 : 1}" stroke-linecap="round"/>`;
+      const tIn = isMajor ? 240 : (isMid ? 241 : 242);
+      const tOut = isMajor ? 252 : (isMid ? 248 : 246);
+      const [x1, y1] = polar(cx, cy, tIn, deg);
+      const [x2, y2] = polar(cx, cy, tOut, deg);
+
+      if (isMajor) {
+        // Tiny horological triangle pointing inward at 00 / 06 / 12 / 18
+        const [tx, ty] = polar(cx, cy, 240, deg);
+        const [b1x, b1y] = polar(cx, cy, 249, deg - 1.1);
+        const [b2x, b2y] = polar(cx, cy, 249, deg + 1.1);
+        svg += `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="var(--text-2)" opacity="0.85"/>`;
+      } else {
+        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMid ? 'var(--text-2)' : 'var(--hairline-strong)'}" stroke-width="${isMid ? 1.4 : 1}" stroke-linecap="round"/>`;
+      }
 
       if (isMajor || isMid) {
-        const [lx, ly] = polar(cx, cy, rDial + 15, deg);
-        svg += `<text x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="middle" font-size="${isMajor ? 11.5 : 10}" font-weight="${isMajor ? 600 : 400}" fill="${isMajor ? 'var(--text-2)' : 'var(--text-3)'}" class="num">${String(h).padStart(2, '0')}</text>`;
+        const [lx, ly] = polar(cx, cy, 271, deg);
+        svg += `<text x="${lx.toFixed(1)}" y="${(ly + 5).toFixed(1)}" text-anchor="middle" font-size="${isMajor ? 15 : 12.5}" font-weight="${isMajor ? 600 : 400}" fill="${isMajor ? 'var(--text-2)' : 'var(--text-3)'}" class="num">${String(h).padStart(2, '0')}</text>`;
       }
     }
 
-    // Current-time minimalist rounded hand (cleanly anchored inside center pivot)
+    // Current-time Rim Alignment Tick + Creative Floating Capsule Single Hand (Edvinas Narbutas #7)
     if (isLiveToday) {
-      const [hx, hy] = polar(cx, cy, rOut + 2, nowDeg);
-      svg += `<line x1="${cx}" y1="${cy}" x2="${hx.toFixed(2)}" y2="${hy.toFixed(2)}" stroke="var(--dial-hand)" stroke-width="3.8" stroke-linecap="round" filter="url(#handShadow)"/>`;
+      const [rx1, ry1] = polar(cx, cy, rRimIn - 4, nowDeg);
+      const [rx2, ry2] = polar(cx, cy, rRimOut + 6, nowDeg);
+      svg += `<line x1="${rx1.toFixed(1)}" y1="${ry1.toFixed(1)}" x2="${rx2.toFixed(1)}" y2="${ry2.toFixed(1)}" stroke="var(--dial-hand-hi)" stroke-width="2.6" stroke-linecap="round"/>`;
+
+      // Floating thick rounded pill pointer suspended over the concave dish
+      svg += `<g transform="rotate(${nowDeg.toFixed(2)} ${cx} ${cy})" filter="url(#softHandShadow)">
+        <rect x="${cx - 9}" y="${cy - 134}" width="18" height="104" rx="9" fill="url(#handGrad)"/>
+        <rect x="${cx - 7.5}" y="${cy - 132}" width="6" height="98" rx="3" fill="#FFFFFF" opacity="0.16"/>
+      </g>`;
     }
 
-    // Raised minimalist center pivot
-    svg += `<circle cx="${cx}" cy="${cy}" r="11" fill="var(--surface)" stroke="var(--hairline-strong)" stroke-width="1"/>`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="var(--dial-pivot)" stroke="var(--hairline-strong)" stroke-width="0.8"/>`;
+    // Extruded sculptural center pivot button
+    svg += `<g filter="url(#pivotShadow)">
+      <circle cx="${cx}" cy="${cy}" r="13.5" fill="url(#pivotGrad)" stroke="${discStroke}" stroke-width="1"/>
+      <circle cx="${cx - 2}" cy="${cy - 2}" r="4.5" fill="#FFFFFF" opacity="${isLight ? '0.65' : '0.12'}"/>
+    </g>`;
 
-    svg += `</svg></div>`;
+    svg += `</svg></div></div>`;
     const box = $('main-chart');
     box.innerHTML = svg;
 
-    box.querySelectorAll('.dial-slice').forEach(el => {
+    box.querySelectorAll('.dial-rim-seg').forEach(el => {
       const s = slices[Number(el.dataset.si)];
       el.onmouseenter = e => {
         const t = tm[s.tag_id] || { name: '未分类', color: 'var(--untagged)' };
