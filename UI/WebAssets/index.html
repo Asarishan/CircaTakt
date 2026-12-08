@@ -267,12 +267,15 @@
   }
   .heat-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
-  /* Scenic Tilted 24-Hour Sculptural Clock Stage (Today View) */
+  /* Scenic Compact Today Stage: Left-Biased Flat Lit Clock + Hover-Expanding App Dock */
   .card.today-stage-card {
     background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bot) 100%);
     border-radius: 16px;
-    padding: 24px 28px 22px;
-    min-height: calc(100vh - 148px);
+    padding: 20px 24px 18px;
+    height: calc(100vh - 122px);
+    min-height: 520px;
+    max-height: 690px;
+    margin-bottom: 0;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -297,10 +300,10 @@
     gap: 4px;
     line-height: 1;
   }
-  .clock-hud-daynum { font-size: 15px; font-weight: 500; color: var(--text); }
+  .clock-hud-daynum { font-size: 14px; font-weight: 500; color: var(--text); }
   .clock-hud-sup { font-size: 10px; font-weight: 500; color: var(--text-2); letter-spacing: 0.06em; margin-top: 1px; }
   .clock-hud-time {
-    font-size: 32px;
+    font-size: 28px;
     font-weight: 300;
     letter-spacing: -0.02em;
     line-height: 1.05;
@@ -308,41 +311,51 @@
   }
   .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
 
+  .today-middle {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
   .dial-scene {
     flex: 1;
-    min-height: 410px;
+    height: 100%;
+    min-height: 360px;
+    padding-right: 112px;
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
-    perspective: 1150px;
-    perspective-origin: 50% 48%;
-    margin: -14px 0 -10px;
+    perspective: 1180px;
+    perspective-origin: 45% 48%;
   }
   .dial-tilt-plane {
-    width: min(610px, 80vw);
-    height: min(610px, 80vw);
-    max-width: 610px;
-    max-height: 610px;
+    width: min(510px, 64vw);
+    height: min(510px, 64vw);
+    max-width: 510px;
+    max-height: 510px;
     position: relative;
-    transform: rotateX(44deg) rotateZ(-14deg);
+    transform: rotateX(41deg) rotateY(0deg) rotateZ(-12deg);
     transform-style: preserve-3d;
     display: flex;
     align-items: center;
     justify-content: center;
+    will-change: transform;
   }
   .dial-floor-shadow {
     position: absolute;
     width: 78%;
     height: 78%;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(0,0,0,0.48) 38%, rgba(0,0,0,0.18) 65%, transparent 78%);
-    transform: translate3d(14px, 28px, -24px);
-    filter: blur(18px);
+    background: radial-gradient(circle, rgba(0,0,0,0.44) 36%, rgba(0,0,0,0.14) 64%, transparent 78%);
+    transform: translate3d(12px, 24px, -24px);
+    filter: blur(16px);
     pointer-events: none;
+    will-change: transform;
   }
   :root[data-theme="light"] .dial-floor-shadow {
-    background: radial-gradient(circle, rgba(20,24,38,0.16) 35%, rgba(20,24,38,0.06) 64%, transparent 78%);
+    background: radial-gradient(circle, rgba(20,24,38,0.14) 34%, rgba(20,24,38,0.05) 62%, transparent 78%);
   }
   .dial-svg {
     width: 100%;
@@ -357,10 +370,151 @@
   .card.today-stage-card .cat-summary {
     position: relative;
     z-index: 3;
-    justify-content: center;
-    gap: 14px 28px;
-    padding-top: 4px;
+    justify-content: flex-start;
+    gap: 12px 24px;
+    padding-top: 2px;
+    padding-right: 112px;
   }
+
+  /* Right-Edge Compact Icon Dock -> Smooth Expand on Hover */
+  .app-dock {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 25;
+    width: 96px;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: rgba(36, 36, 40, 0.72);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.25s ease,
+                border-color 0.25s ease,
+                box-shadow 0.32s ease,
+                padding 0.3s ease;
+  }
+  :root[data-theme="light"] .app-dock {
+    background: rgba(255, 255, 255, 0.78);
+  }
+  .app-dock::-webkit-scrollbar { width: 4px; }
+  .app-dock::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 99px; }
+  .app-dock:hover,
+  .app-dock.expanded {
+    width: 282px;
+    padding: 10px 12px;
+    background: rgba(36, 36, 40, 0.94);
+    border-color: var(--hairline-strong);
+    box-shadow: var(--shadow-pop);
+  }
+  :root[data-theme="light"] .app-dock:hover,
+  :root[data-theme="light"] .app-dock.expanded {
+    background: rgba(255, 255, 255, 0.96);
+  }
+  .dock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 3px 6px;
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: 2px;
+    white-space: nowrap;
+  }
+  .dock-head-title { font-size: 11px; font-weight: 600; color: var(--text-2); letter-spacing: 0.02em; }
+  .dock-head-hint {
+    font-size: 11px; color: var(--text-3);
+    opacity: 0; transition: opacity 0.2s ease;
+  }
+  .app-dock:hover .dock-head-hint,
+  .app-dock.expanded .dock-head-hint { opacity: 1; }
+
+  .dock-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 5px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.16s ease;
+    min-width: 0;
+  }
+  .dock-row:hover { background: var(--surface-hover); }
+  .dock-rank {
+    width: 13px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .dock-row:nth-child(2) .dock-rank { color: var(--text-2); }
+  .app-ico {
+    width: 24px; height: 24px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0; overflow: hidden;
+    font-size: 11px; font-weight: 600; color: var(--text-2);
+  }
+  .app-ico img { width: 20px; height: 20px; object-fit: contain; display: block; }
+  .dock-mini-bar-wrap {
+    width: 24px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--surface-2);
+    overflow: hidden;
+    flex-shrink: 0;
+    transition: opacity 0.18s ease, width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .dock-mini-bar { height: 100%; border-radius: 99px; }
+  .app-dock:hover .dock-mini-bar-wrap,
+  .app-dock.expanded .dock-mini-bar-wrap {
+    width: 0; opacity: 0; margin: 0;
+  }
+
+  .dock-detail {
+    flex: 1;
+    min-width: 0;
+    opacity: 0;
+    transform: translateX(6px);
+    transition: opacity 0.22s ease 0.05s, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.03s;
+    pointer-events: none;
+  }
+  .app-dock:hover .dock-detail,
+  .app-dock.expanded .dock-detail {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .dock-detail-top {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 8px; white-space: nowrap;
+  }
+  .dock-app-name {
+    font-size: 12.5px; font-weight: 500; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .dock-app-dur { font-size: 12px; font-weight: 600; color: var(--text); flex-shrink: 0; }
+  .dock-detail-bot {
+    display: flex; align-items: center; gap: 8px; margin-top: 3px;
+  }
+  .dock-cat-pill {
+    font-size: 11px; color: var(--text-2); white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  }
+  .dock-full-track {
+    flex: 1; height: 3.5px; border-radius: 99px;
+    background: var(--surface-2); overflow: hidden; min-width: 30px;
+  }
+  .dock-full-fill { height: 100%; border-radius: 99px; }
 
   /* Clickable Category Selector Menu (Trend Card Header) */
   .cat-menu-wrap { position: relative; display: inline-block; }
@@ -644,7 +798,10 @@
             </div>
           </div>
 
-          <div id="main-chart"></div>
+          <div id="hero-body" class="today-middle-wrap">
+            <div id="main-chart"></div>
+            <div id="today-app-dock" class="app-dock" style="display:none"></div>
+          </div>
           <div id="cat-ribbon" class="ribbon"></div>
           <div id="cat-summary" class="cat-summary"></div>
         </div>
@@ -665,8 +822,8 @@
           <div id="focus-chart"></div>
         </div>
 
-        <!-- Most Used Apps -->
-        <div class="card">
+        <!-- Most Used Apps (Multi-day views; Today uses right-side expandable dock) -->
+        <div id="apps-card" class="card">
           <div class="card-head">
             <span id="apps-card-title" class="card-title">常用软件</span>
             <button id="btn-clear-day" class="btn-text" style="display:none">查看全部</button>
@@ -998,9 +1155,14 @@
     const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
 
-    // Toggle scenic full-center stage on Today view; hide horizontal ribbon bar on Today
+    // Toggle scenic full-center stage on Today view; hide horizontal ribbon & standalone apps card on Today
     $('hero-card').classList.toggle('today-stage-card', isTodayView);
+    $('hero-body').className = isTodayView ? 'today-middle' : '';
+    $('main-chart').style.flex = isTodayView ? '1' : '';
+    $('main-chart').style.height = isTodayView ? '100%' : '';
     $('cat-ribbon').style.display = isTodayView ? 'none' : 'flex';
+    $('apps-card').style.display = isTodayView ? 'none' : 'block';
+    $('today-app-dock').style.display = isTodayView ? 'flex' : 'none';
 
     // Hide 按天/24小时 segmented toggle on "今天" view; show Edvinas-style date & live clock HUD
     $('chart-mode-seg').style.display = isTodayView ? 'none' : 'inline-flex';
@@ -1108,8 +1270,83 @@
 
     if (!isTodayView) {
       renderCategoryTrendCard(days, tags, totals);
+      renderTopApps(days, activeDay);
+    } else {
+      renderTodayAppDock(days[0]);
     }
-    renderTopApps(days, activeDay);
+  }
+
+  function cleanAppTitle(name) {
+    return (name || '').replace(/\.exe$/i, '');
+  }
+
+  function appIconHtml(name, path) {
+    const clean = cleanAppTitle(name);
+    const letter = (clean[0] || '?').toUpperCase();
+    if (!path) return `<span class="app-ico">${letter}</span>`;
+    const src = `/api/icon?path=${encodeURIComponent(path)}`;
+    return `<span class="app-ico"><img src="${src}" alt="" onerror="this.remove();this.parentNode.textContent='${letter.replace(/'/g, '')}'"/></span>`;
+  }
+
+  function renderTodayAppDock(day) {
+    const dock = $('today-app-dock');
+    const tm = tagMap();
+    let rows = (day?.top_procs || []).slice(0, 7);
+    if (state.filterTagId) rows = rows.filter(r => r.tag_id === state.filterTagId);
+    if (!rows.length) {
+      dock.innerHTML = `<div class="dock-head"><span class="dock-head-title">排行</span></div><div class="caption" style="padding:12px 4px;text-align:center">暂无</div>`;
+      return;
+    }
+    const maxM = Math.max(...rows.map(r => r.minutes), 1);
+    dock.innerHTML = `<div class="dock-head">
+        <span class="dock-head-title">常用排行</span>
+        <span class="dock-head-hint">今日前 ${rows.length}</span>
+      </div>` + rows.map((r, i) => {
+      const col = tagColor(r.tag_id);
+      const tname = tm[r.tag_id]?.name || '未分类';
+      const pct = Math.max(12, (r.minutes / maxM) * 100);
+      const disp = cleanAppTitle(r.name);
+      return `<div class="dock-row" data-tid="${r.tag_id}">
+        <span class="dock-rank num">${i + 1}</span>
+        ${appIconHtml(r.name, r.path)}
+        <div class="dock-mini-bar-wrap"><div class="dock-mini-bar" style="width:${pct.toFixed(0)}%;background:${col}"></div></div>
+        <div class="dock-detail">
+          <div class="dock-detail-top">
+            <span class="dock-app-name" title="${r.name}">${disp}</span>
+            <span class="dock-app-dur num">${fmtShort(r.minutes)}</span>
+          </div>
+          <div class="dock-detail-bot">
+            <span class="dock-cat-pill"><span class="dot" style="width:6px;height:6px;background:${col}"></span>${tname}</span>
+            <div class="dock-full-track"><div class="dock-full-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+
+    // Hovering an app row gently spotlights its category on the clock rim; clicking locks filter
+    dock.querySelectorAll('.dock-row').forEach(row => {
+      const tid = row.dataset.tid;
+      row.onmouseenter = () => {
+        if (state.filterTagId) return;
+        document.querySelectorAll('#main-chart .dial-rim-seg').forEach(seg => {
+          seg.style.opacity = seg.dataset.tid === tid ? '1' : '0.16';
+        });
+      };
+      row.onmouseleave = () => {
+        if (state.filterTagId) return;
+        document.querySelectorAll('#main-chart .dial-rim-seg').forEach(seg => {
+          seg.style.opacity = '0.94';
+        });
+      };
+      row.onclick = () => {
+        state.filterTagId = state.filterTagId === tid ? null : tid;
+        renderOverview();
+      };
+    });
+
+    if (new URLSearchParams(location.search).get('dock') === 'open') {
+      dock.classList.add('expanded');
+    }
   }
 
   function polar(cx, cy, r, deg) {
@@ -1137,11 +1374,14 @@
     return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   }
 
+  let clockLightCleanup = null;
+
   function renderClockDial(d, tags, isLiveToday) {
+    if (clockLightCleanup) { clockLightCleanup(); clockLightCleanup = null; }
     const tm = tagMap();
     const isLight = document.documentElement.dataset.theme === 'light';
     const cx = 300, cy = 300;
-    const rRimIn = 216, rRimOut = 232;
+    const rRimIn = 214, rRimOut = 232;
     const now = new Date();
     const nowMin = isLiveToday ? (now.getHours() * 60 + now.getMinutes()) : 1440;
     const nowDeg = (nowMin / 1440) * 360;
@@ -1166,20 +1406,30 @@
       }
     }
 
-    const hiCol = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.09)';
-    const shCol = isLight ? 'rgba(18,22,40,0.14)' : 'rgba(0,0,0,0.52)';
+    const flatFace = isLight ? '#F8F9FC' : '#212227';
+    const rimBevelCol = isLight ? '#D9DCE6' : '#141519';
     const discStroke = isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.08)';
-    const rimBevelCol = isLight ? '#DCDFE8' : '#15161A';
+    const sheenPeak = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.095)';
+    const sheenMid = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.025)';
+    const glintCol = isLight ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.26)';
+    const shOpacity = isLight ? '0.22' : '0.52';
 
-    let svg = `<div class="dial-scene"><div class="dial-tilt-plane"><div class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
+    // Default ambient light angle gently anchored to current time of day
+    const sunAngle = ((nowMin / 1440) * 360 - 150) * Math.PI / 180;
+    const restLx = Math.cos(sunAngle) * 0.48;
+    const restLy = Math.sin(sunAngle) * 0.42 - 0.35;
+
+    let svg = `<div class="dial-scene"><div id="dial-tilt-plane" class="dial-tilt-plane"><div id="dial-floor-shadow" class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
       <defs>
-        <linearGradient id="discBody" x1="15%" y1="12%" x2="85%" y2="88%">
-          <stop offset="0%" stop-color="var(--dial-dish-hi)"/>
-          <stop offset="100%" stop-color="var(--dial-dish-lo)"/>
-        </linearGradient>
-        <linearGradient id="innerDish" x1="85%" y1="88%" x2="15%" y2="12%">
-          <stop offset="0%" stop-color="var(--dial-dish-hi)"/>
-          <stop offset="100%" stop-color="var(--dial-dish-lo)"/>
+        <radialGradient id="dialSpecular" cx="35%" cy="30%" r="68%">
+          <stop offset="0%" stop-color="${sheenPeak}"/>
+          <stop offset="42%" stop-color="${sheenMid}"/>
+          <stop offset="100%" stop-color="transparent"/>
+        </radialGradient>
+        <linearGradient id="rimGlint" x1="12%" y1="10%" x2="88%" y2="90%">
+          <stop offset="0%" stop-color="${glintCol}"/>
+          <stop offset="40%" stop-color="transparent"/>
+          <stop offset="100%" stop-color="${isLight ? 'rgba(18,24,42,0.12)' : 'rgba(0,0,0,0.45)'}"/>
         </linearGradient>
         <linearGradient id="handGrad" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="var(--dial-hand-hi)"/>
@@ -1189,61 +1439,44 @@
           <stop offset="0%" stop-color="var(--dial-pivot-hi)"/>
           <stop offset="100%" stop-color="var(--dial-pivot-lo)"/>
         </linearGradient>
-        <linearGradient id="ridgeOuterGrad" x1="12%" y1="12%" x2="88%" y2="88%">
-          <stop offset="0%" stop-color="${hiCol}"/>
-          <stop offset="48%" stop-color="transparent"/>
-          <stop offset="100%" stop-color="${shCol}"/>
-        </linearGradient>
-        <linearGradient id="ridgeInnerGrad" x1="88%" y1="88%" x2="12%" y2="12%">
-          <stop offset="0%" stop-color="${hiCol}"/>
-          <stop offset="50%" stop-color="transparent"/>
-          <stop offset="100%" stop-color="${shCol}"/>
-        </linearGradient>
-        <filter id="ridgeBlur" x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur stdDeviation="12"/>
-        </filter>
-        <filter id="softHandShadow" x="-40%" y="-40%" width="180%" height="180%">
-          <feDropShadow dx="4" dy="9" stdDeviation="6.5" flood-color="#000" flood-opacity="${isLight ? '0.22' : '0.52'}"/>
+        <filter id="softHandShadow" x="-50%" y="-50%" width="200%" height="200%">
+          <feDropShadow id="handShadowNode" dx="5" dy="10" stdDeviation="6.5" flood-color="#000" flood-opacity="${shOpacity}"/>
         </filter>
         <filter id="pivotShadow" x="-60%" y="-60%" width="220%" height="220%">
-          <feDropShadow dx="3" dy="6" stdDeviation="4.5" flood-color="#000" flood-opacity="${isLight ? '0.24' : '0.6'}"/>
+          <feDropShadow id="pivotShadowNode" dx="3" dy="6" stdDeviation="4.2" flood-color="#000" flood-opacity="${isLight ? '0.24' : '0.58'}"/>
         </filter>
       </defs>`;
 
-    // Subtle extruded disc base thickness (tilted flat-disc depth cue)
-    svg += `<circle cx="${cx + 4}" cy="${cy + 11}" r="236" fill="${rimBevelCol}" opacity="0.92"/>`;
+    // Subtle physical disc thickness edge
+    svg += `<circle id="dial-bevel" cx="${cx + 3}" cy="${cy + 9}" r="236" fill="${rimBevelCol}" opacity="0.92"/>`;
 
-    // Main circular matte timepiece plate
-    svg += `<circle cx="${cx}" cy="${cy}" r="236" fill="url(#discBody)" stroke="${discStroke}" stroke-width="1.2"/>`;
+    // Pure flat matte circular dial face (no bumpy inner mound)
+    svg += `<circle cx="${cx}" cy="${cy}" r="236" fill="${flatFace}" stroke="${discStroke}" stroke-width="1.2"/>`;
 
-    // Seamless sculpted soft-relief torus ridge (zero overlap seams)
-    svg += `<g filter="url(#ridgeBlur)">
-      <circle cx="${cx}" cy="${cy}" r="180" fill="none" stroke="url(#ridgeOuterGrad)" stroke-width="28"/>
-      <circle cx="${cx}" cy="${cy}" r="154" fill="none" stroke="url(#ridgeInnerGrad)" stroke-width="20"/>
-    </g>`;
+    // Dynamic interactive overhead light sheen across the flat dial plane
+    svg += `<circle cx="${cx}" cy="${cy}" r="235" fill="url(#dialSpecular)" pointer-events="none"/>`;
+    // Dynamic directional metallic rim bevel glint
+    svg += `<circle cx="${cx}" cy="${cy}" r="235" fill="none" stroke="url(#rimGlint)" stroke-width="2.2" pointer-events="none"/>`;
 
-    // Gently concave inner dish (100% pure matte interior, zero interior color wedges)
-    svg += `<circle cx="${cx}" cy="${cy}" r="154" fill="url(#innerDish)" opacity="0.88"/>`;
-    // Whisper-fine architectural inner hairline (nod to astronomical reference)
-    svg += `<circle cx="${cx}" cy="${cy}" r="134" fill="none" stroke="${discStroke}" stroke-width="0.9" stroke-dasharray="2 6" opacity="0.7"/>`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="208" fill="none" stroke="${discStroke}" stroke-width="0.9" opacity="0.7"/>`;
+    // Clean precision hairlines separating rim bezel from flat face
+    svg += `<circle cx="${cx}" cy="${cy}" r="208" fill="none" stroke="${discStroke}" stroke-width="1"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="138" fill="none" stroke="${discStroke}" stroke-width="0.85" stroke-dasharray="2 7" opacity="0.65"/>`;
 
-    // Outer Edge Time-Block Bezel Track (unfilled interior; all time-blocks live along the rim!)
+    // Outer Edge Time-Block Bezel Track
     svg += `<path d="${sectorPath(cx, cy, rRimIn, rRimOut, 0, 359.95)}" fill="var(--dial-rim-track)"/>`;
     if (nowDeg > 0.3) {
       svg += `<path d="${sectorPath(cx, cy, rRimIn, rRimOut, 0, nowDeg)}" fill="var(--dial-rim-elapsed)"/>`;
     }
 
-    // Colored time-block arcs along the outer rim
+    // Colored time-block arcs inlaid along the outer rim
     slices.forEach((s, idx) => {
       let sDeg = (s.start / 1440) * 360;
       let eDeg = (s.end / 1440) * 360;
       if (eDeg - sDeg < 0.25) return;
-      // Subtle crisp micro-separation between adjacent blocks when wide enough
       if (eDeg - sDeg > 1.2) { sDeg += 0.22; eDeg -= 0.22; }
       const col = tagColor(s.tag_id);
       const op = state.filterTagId && state.filterTagId !== s.tag_id ? '0.14' : '0.94';
-      svg += `<path class="dial-rim-seg" data-si="${idx}" d="${sectorPath(cx, cy, rRimIn, rRimOut, sDeg, eDeg)}" fill="${col}" opacity="${op}"/>`;
+      svg += `<path class="dial-rim-seg" data-si="${idx}" data-tid="${s.tag_id}" d="${sectorPath(cx, cy, rRimIn, rRimOut, sDeg, eDeg)}" fill="${col}" opacity="${op}"/>`;
     });
 
     // Delicate 24h horological perimeter ticks, tiny cardinal triangles & numerals
@@ -1257,7 +1490,6 @@
       const [x2, y2] = polar(cx, cy, tOut, deg);
 
       if (isMajor) {
-        // Tiny horological triangle pointing inward at 00 / 06 / 12 / 18
         const [tx, ty] = polar(cx, cy, 240, deg);
         const [b1x, b1y] = polar(cx, cy, 249, deg - 1.1);
         const [b2x, b2y] = polar(cx, cy, 249, deg + 1.1);
@@ -1272,28 +1504,30 @@
       }
     }
 
-    // Current-time Rim Alignment Tick + Creative Floating Capsule Single Hand (Edvinas Narbutas #7)
+    // Current-time Rim Alignment Tick + Floating Single Capsule Hand with Dynamic Cast Shadow
     if (isLiveToday) {
       const [rx1, ry1] = polar(cx, cy, rRimIn - 4, nowDeg);
       const [rx2, ry2] = polar(cx, cy, rRimOut + 6, nowDeg);
       svg += `<line x1="${rx1.toFixed(1)}" y1="${ry1.toFixed(1)}" x2="${rx2.toFixed(1)}" y2="${ry2.toFixed(1)}" stroke="var(--dial-hand-hi)" stroke-width="2.6" stroke-linecap="round"/>`;
 
-      // Floating thick rounded pill pointer suspended over the concave dish
-      svg += `<g transform="rotate(${nowDeg.toFixed(2)} ${cx} ${cy})" filter="url(#softHandShadow)">
+      svg += `<g filter="url(#softHandShadow)"><g transform="rotate(${nowDeg.toFixed(2)} ${cx} ${cy})">
         <rect x="${cx - 9}" y="${cy - 134}" width="18" height="104" rx="9" fill="url(#handGrad)"/>
-        <rect x="${cx - 7.5}" y="${cy - 132}" width="6" height="98" rx="3" fill="#FFFFFF" opacity="0.16"/>
-      </g>`;
+        <rect x="${cx - 7}" y="${cy - 131}" width="5.5" height="96" rx="2.8" fill="#FFFFFF" opacity="0.18"/>
+      </g></g>`;
     }
 
-    // Extruded sculptural center pivot button
+    // Minimalist extruded center pivot button
     svg += `<g filter="url(#pivotShadow)">
-      <circle cx="${cx}" cy="${cy}" r="13.5" fill="url(#pivotGrad)" stroke="${discStroke}" stroke-width="1"/>
-      <circle cx="${cx - 2}" cy="${cy - 2}" r="4.5" fill="#FFFFFF" opacity="${isLight ? '0.65' : '0.12'}"/>
+      <circle cx="${cx}" cy="${cy}" r="13" fill="url(#pivotGrad)" stroke="${discStroke}" stroke-width="1"/>
+      <circle cx="${cx - 2}" cy="${cy - 2}" r="4" fill="#FFFFFF" opacity="${isLight ? '0.68' : '0.14'}"/>
     </g>`;
 
     svg += `</svg></div></div>`;
     const box = $('main-chart');
     box.innerHTML = svg;
+
+    // Bind interactive physical lighting + weighted parallax tilt
+    clockLightCleanup = bindClockLighting(restLx, restLy);
 
     box.querySelectorAll('.dial-rim-seg').forEach(el => {
       const s = slices[Number(el.dataset.si)];
@@ -1315,6 +1549,95 @@
       el.onmousemove = moveTT;
       el.onmouseleave = hideTT;
     });
+  }
+
+  function bindClockLighting(restLx, restLy) {
+    const stage = $('hero-card');
+    const plane = $('dial-tilt-plane');
+    const floorShadow = $('dial-floor-shadow');
+    const spec = $('dialSpecular');
+    const glint = $('rimGlint');
+    const handSh = $('handShadowNode');
+    const pivSh = $('pivotShadowNode');
+    const bevel = $('dial-bevel');
+    if (!stage || !plane) return null;
+
+    let curX = restLx, curY = restLy;
+    let tgtX = restLx, tgtY = restLy;
+    let rafId = 0;
+
+    function applyLight(lx, ly) {
+      // 1. Subtle weighted 3D parallax tilt
+      const rx = 41 - ly * 5.2;
+      const ry = lx * 5.8;
+      const rz = -12 + lx * 1.8;
+      plane.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+
+      // 2. Overhead specular sheen hotspot across flat dial face
+      if (spec) {
+        spec.setAttribute('cx', `${(50 + lx * 36).toFixed(1)}%`);
+        spec.setAttribute('cy', `${(50 + ly * 36).toFixed(1)}%`);
+      }
+
+      // 3. Directional metallic rim glint aligned with light source
+      if (glint) {
+        glint.setAttribute('x1', `${(50 + lx * 48).toFixed(1)}%`);
+        glint.setAttribute('y1', `${(50 + ly * 48).toFixed(1)}%`);
+        glint.setAttribute('x2', `${(50 - lx * 48).toFixed(1)}%`);
+        glint.setAttribute('y2', `${(50 - ly * 48).toFixed(1)}%`);
+      }
+
+      // 4. Physical cast shadows opposite light direction (floating hand, center pivot, disc edge & floor)
+      const sdx = (-lx * 11).toFixed(2);
+      const sdy = (-ly * 12 + 4).toFixed(2);
+      if (handSh) { handSh.setAttribute('dx', sdx); handSh.setAttribute('dy', sdy); }
+      if (pivSh) { pivSh.setAttribute('dx', (-lx * 6.5).toFixed(2)); pivSh.setAttribute('dy', (-ly * 7 + 2.5).toFixed(2)); }
+      if (bevel) { bevel.setAttribute('cx', (300 - lx * 5.5).toFixed(1)); bevel.setAttribute('cy', (306 - ly * 5.5).toFixed(1)); }
+      if (floorShadow) {
+        floorShadow.style.transform = `translate3d(${(-lx * 18 + 6).toFixed(1)}px, ${(-ly * 14 + 22).toFixed(1)}px, -24px)`;
+      }
+    }
+
+    function tick() {
+      curX += (tgtX - curX) * 0.12;
+      curY += (tgtY - curY) * 0.12;
+      applyLight(curX, curY);
+      if (Math.abs(tgtX - curX) > 0.002 || Math.abs(tgtY - curY) > 0.002) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    }
+
+    function schedule() {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    }
+
+    function onMove(e) {
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      // Dial sits slightly left of stage center
+      const cx = r.left + r.width * 0.44;
+      const cy = r.top + r.height * 0.52;
+      tgtX = Math.max(-1, Math.min(1, (e.clientX - cx) / (r.width * 0.46)));
+      tgtY = Math.max(-1, Math.min(1, (e.clientY - cy) / (r.height * 0.46)));
+      schedule();
+    }
+
+    function onLeave() {
+      tgtX = restLx;
+      tgtY = restLy;
+      schedule();
+    }
+
+    applyLight(curX, curY);
+    stage.addEventListener('mousemove', onMove);
+    stage.addEventListener('mouseleave', onLeave);
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      stage.removeEventListener('mousemove', onMove);
+      stage.removeEventListener('mouseleave', onLeave);
+    };
   }
 
   function renderDailyBars(days, tags) {
@@ -1618,8 +1941,9 @@
     } else {
       const agg = {};
       days.forEach(d => (d.top_procs || []).forEach(p => {
-        if (!agg[p.name]) agg[p.name] = { name: p.name, minutes: 0, tag_id: p.tag_id };
+        if (!agg[p.name]) agg[p.name] = { name: p.name, minutes: 0, tag_id: p.tag_id, path: p.path || '' };
         agg[p.name].minutes += p.minutes;
+        if (!agg[p.name].path && p.path) agg[p.name].path = p.path;
       }));
       rows = Object.values(agg).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
     }
@@ -1634,9 +1958,10 @@
       const col = tagColor(r.tag_id);
       const tname = tm[r.tag_id]?.name || '未分类';
       return `<div class="app-row">
+        ${appIconHtml(r.name, r.path)}
         <div class="app-row-body">
           <div class="app-row-top">
-            <div class="app-name">${r.name}<span class="app-tag-inline">${tname}</span></div>
+            <div class="app-name">${cleanAppTitle(r.name)}<span class="app-tag-inline">${tname}</span></div>
             <div class="app-dur num">${fmtShort(r.minutes)}</div>
           </div>
           <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, r.minutes / maxM * 100).toFixed(1)}%;background:${col}"></div></div>

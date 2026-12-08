@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -25,6 +28,7 @@ public sealed class LocalServer : IDisposable
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly byte[] _indexHtmlBytes;
+    private readonly ConcurrentDictionary<string, byte[]?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
     private Task? _loopTask;
 
     public Func<string, string?>? FolderPickerHandler { get; set; }
@@ -108,6 +112,24 @@ public sealed class LocalServer : IDisposable
                 res.ContentType = "text/html; charset=utf-8";
                 res.ContentLength64 = _indexHtmlBytes.Length;
                 await res.OutputStream.WriteAsync(_indexHtmlBytes);
+                res.Close();
+                return;
+            }
+
+            if (method == "GET" && path == "/api/icon")
+            {
+                var exePath = req.QueryString["path"] ?? "";
+                var png = GetExeIconPng(exePath);
+                if (png == null || png.Length == 0)
+                {
+                    res.StatusCode = 404;
+                    res.Close();
+                    return;
+                }
+                res.Headers["Cache-Control"] = "public, max-age=3600";
+                res.ContentType = "image/png";
+                res.ContentLength64 = png.Length;
+                await res.OutputStream.WriteAsync(png);
                 res.Close();
                 return;
             }
@@ -408,6 +430,35 @@ public sealed class LocalServer : IDisposable
             res.StatusCode = 500;
             await WriteJsonAsync(res, new { error = ex.Message });
         }
+    }
+
+    private byte[]? GetExeIconPng(string exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath)) return null;
+        return _iconCache.GetOrAdd(exePath, p =>
+        {
+            try
+            {
+                if (!File.Exists(p)) return null;
+                using var ico = Icon.ExtractAssociatedIcon(p);
+                if (ico == null) return null;
+                using var bmp = new Bitmap(32, 32, PixelFormat.Format32bppArgb);
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.Clear(Color.Transparent);
+                    g.DrawIcon(ico, new Rectangle(0, 0, 32, 32));
+                }
+                using var ms = new MemoryStream();
+                bmp.Save(ms, ImageFormat.Png);
+                return ms.ToArray();
+            }
+            catch
+            {
+                return null;
+            }
+        });
     }
 
     private static async Task<T?> ReadJsonBodyAsync<T>(HttpListenerRequest req)

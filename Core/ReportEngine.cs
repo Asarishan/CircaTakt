@@ -215,6 +215,7 @@ public sealed class ReportEngine
         var slotSec = new Dictionary<string, int>?[288];
         var procSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var procTagSec = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+        var procPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
 
         string? confirmedMode = null;
@@ -269,6 +270,8 @@ public sealed class ReportEngine
 
             var disp = string.IsNullOrWhiteSpace(res.DisplayName) ? ev.Process : res.DisplayName;
             procSec[disp] = procSec.GetValueOrDefault(disp) + dur;
+            if (!string.IsNullOrWhiteSpace(ev.Path) && !procPath.ContainsKey(disp))
+                procPath[disp] = ev.Path;
             if (!procTagSec.TryGetValue(disp, out var ptMap))
             {
                 ptMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -341,7 +344,8 @@ public sealed class ReportEngine
                 {
                     Name = kv.Key,
                     Minutes = Math.Round(kv.Value / 60.0, 1),
-                    TagId = mainTag
+                    TagId = mainTag,
+                    Path = procPath.GetValueOrDefault(kv.Key, "")
                 };
             })
             .ToList();

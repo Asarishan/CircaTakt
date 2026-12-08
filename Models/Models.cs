@@ -233,6 +233,9 @@ public sealed class ProcStatDto
 
     [JsonPropertyName("tag_id")]
     public string TagId { get; set; } = "untagged";
+
+    [JsonPropertyName("path")]
+    public string Path { get; set; } = "";
 }
 
 public sealed class WeekOptionDto
