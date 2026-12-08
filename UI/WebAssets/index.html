@@ -556,7 +556,7 @@
   }
   .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
 
-  /* 68/32 <-> 49/51 Non-Overlapping Split Container (Clock disc stays 100% intact when expanded) */
+  /* 68/32 <-> 40/60 Split Container (Left 40% macro pointer hero tangent to divider + Right 60% unclipped frosted glass) */
   .today-split {
     flex: 1;
     min-height: 0;
@@ -603,7 +603,7 @@
   :root[data-theme="light"] .split-right:hover { background: rgba(255, 255, 255, 0.58); }
 
   .today-split.apps-expanded .split-left {
-    flex-basis: 49%;
+    flex-basis: 40%;
     cursor: pointer;
   }
   .today-split.apps-expanded .split-right {
@@ -804,9 +804,9 @@
     transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
-  /* When right pane expands to ~51%, gently scale clock so the entire circular disc stays 100% intact without overlap */
+  /* When right pane expands to 60%, macro-zoom & shift left focusing on pointer half-dial tangent to divider */
   .today-split.apps-expanded .dial-motion-carrier {
-    transform: translate3d(0px, 0px, 0px) scale(0.84);
+    transform: translate3d(-26%, 0%, 0px) scale(1.54);
   }
 
   .dial-tilt-plane {
@@ -2399,7 +2399,7 @@
       const hr = now.getHours();
 
       const R = Math.min(W, H) * 0.40;
-      const tgtRatio = state.todaySplit === 'apps' ? 0.27 : 0.36;
+      const tgtRatio = state.todaySplit === 'apps' ? 0.20 : 0.36;
       curCxRatio += (tgtRatio - curCxRatio) * 0.07;
       const cx = W * curCxRatio;
       const cy = H * 0.54;
@@ -2740,7 +2740,8 @@
     if (plane) {
       plane.classList.remove('lighting-active');
       if (isApps) {
-        plane.style.transform = `rotateX(42deg) rotateY(-2.5deg) rotateZ(-10deg)`;
+        const delta = getPointerFramingDelta(state.currentNowDeg);
+        plane.style.transform = `rotateX(44deg) rotateY(-6deg) rotateZ(${delta.toFixed(2)}deg)`;
       } else {
         plane.style.transform = `rotateX(41deg) rotateY(0deg) rotateZ(-12deg)`;
       }
@@ -2951,7 +2952,7 @@
     const restLy = Math.sin(sunAngle) * 0.42 - 0.35;
 
     const initPlaneTransform = (state.range === 'today' && state.todaySplit === 'apps')
-      ? `rotateX(42deg) rotateY(-2.5deg) rotateZ(-10deg)`
+      ? `rotateX(44deg) rotateY(-6deg) rotateZ(${getPointerFramingDelta(nowDeg).toFixed(2)}deg)`
       : `rotateX(41deg) rotateY(0deg) rotateZ(-12deg)`;
 
     let svg = `<div class="dial-scene"><div class="dial-motion-carrier"><div id="dial-tilt-plane" class="dial-tilt-plane" style="transform:${initPlaneTransform}"><div id="dial-floor-shadow" class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
@@ -3156,15 +3157,12 @@
     function applyLight(lx, ly, allowParallax) {
       const isApps = state.range === 'today' && state.todaySplit === 'apps';
 
-      // 1. Subtle weighted 3D parallax tilt (only after split transition settles)
-      if (allowParallax && performance.now() > splitAnimUntil) {
+      // 1. Subtle weighted 3D parallax tilt (only in clock-focus mode so expanded 30deg pointer hero stays locked)
+      if (allowParallax && !isApps && performance.now() > splitAnimUntil) {
         plane.classList.add('lighting-active');
-        const baseRx = isApps ? 42 : 41;
-        const baseRy = isApps ? -2.5 : 0;
-        const baseRz = isApps ? -10 : -12;
-        const rx = baseRx - ly * 5.0;
-        const ry = baseRy + lx * 5.4;
-        const rz = baseRz + lx * 1.6;
+        const rx = 41 - ly * 5.2;
+        const ry = lx * 5.8;
+        const rz = -12 + lx * 1.8;
         plane.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
       }
 
