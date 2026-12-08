@@ -267,25 +267,27 @@
   }
   .heat-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
-  /* Scenic Compact Today Stage: Left-Biased Flat Lit Clock + Hover-Expanding App Dock */
+  /* Scenic Compact Today Stage: 70/30 <-> 30/70 Split Choreography */
   .card.today-stage-card {
     background: linear-gradient(180deg, var(--stage-top) 0%, var(--stage-bot) 100%);
     border-radius: 16px;
-    padding: 20px 24px 18px;
+    padding: 0;
     height: calc(100vh - 122px);
-    min-height: 520px;
-    max-height: 690px;
+    min-height: 540px;
+    max-height: 700px;
     margin-bottom: 0;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
     position: relative;
     overflow: hidden;
   }
   .card.today-stage-card .hero-row {
     margin-bottom: 0;
+    padding: 18px 24px 12px;
     position: relative;
-    z-index: 3;
+    z-index: 5;
+    border-bottom: 1px solid var(--hairline);
+    flex-shrink: 0;
   }
   .clock-hud-right {
     text-align: right;
@@ -311,37 +313,98 @@
   }
   .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
 
-  .today-middle {
+  /* 70/30 <-> 30/70 Split Container */
+  .today-split {
     flex: 1;
     min-height: 0;
+    display: flex;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+  .split-left {
+    width: 70%;
+    height: 100%;
     position: relative;
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    overflow: hidden;
+    transition: width 0.62s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  .split-right {
+    width: 30%;
+    height: 100%;
+    position: relative;
+    border-left: 1px solid var(--hairline);
+    background: rgba(255, 255, 255, 0.015);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: pointer;
+    transition: width 0.62s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease;
+  }
+  :root[data-theme="light"] .split-right {
+    background: rgba(0, 0, 0, 0.014);
+  }
+  .split-right:hover { background: rgba(255, 255, 255, 0.032); }
+  :root[data-theme="light"] .split-right:hover { background: rgba(0, 0, 0, 0.026); }
+
+  .today-split.apps-expanded .split-left {
+    width: 30%;
+    cursor: pointer;
+  }
+  .today-split.apps-expanded .split-right {
+    width: 70%;
+    cursor: default;
+    background: rgba(255, 255, 255, 0.022);
+  }
+  :root[data-theme="light"] .today-split.apps-expanded .split-right {
+    background: rgba(255, 255, 255, 0.55);
+  }
+
   .dial-scene {
     flex: 1;
-    height: 100%;
+    width: 100%;
     min-height: 360px;
-    padding-right: 112px;
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
     perspective: 1180px;
-    perspective-origin: 45% 48%;
+    perspective-origin: 50% 48%;
   }
+  .dial-motion-carrier {
+    width: min(460px, 56vw);
+    height: min(460px, 56vw);
+    max-width: 460px;
+    max-height: 460px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-style: preserve-3d;
+    transform: translate3d(0px, 0px, 0px) scale(1);
+    transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  /* When right pane expands to 70%, slide clock left & zoom slightly to frame the pointer area */
+  .today-split.apps-expanded .dial-motion-carrier {
+    transform: translate3d(-34%, -2%, 0px) scale(1.16);
+  }
+
   .dial-tilt-plane {
-    width: min(510px, 64vw);
-    height: min(510px, 64vw);
-    max-width: 510px;
-    max-height: 510px;
+    width: 100%;
+    height: 100%;
     position: relative;
     transform: rotateX(41deg) rotateY(0deg) rotateZ(-12deg);
     transform-style: preserve-3d;
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
+  }
+  .dial-tilt-plane.lighting-active {
+    transition: none;
   }
   .dial-floor-shadow {
     position: absolute;
@@ -367,152 +430,175 @@
   }
   .dial-rim-seg { cursor: pointer; transition: opacity .16s, filter .16s; }
   .dial-rim-seg:hover { opacity: 1 !important; filter: brightness(1.15); }
-  .card.today-stage-card .cat-summary {
-    position: relative;
-    z-index: 3;
-    justify-content: flex-start;
-    gap: 12px 24px;
-    padding-top: 2px;
-    padding-right: 112px;
+
+  .clock-return-hint {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: 8;
+    font-size: 12px;
+    color: var(--text-2);
+    background: var(--surface-2);
+    border: 1px solid var(--hairline);
+    border-radius: 99px;
+    padding: 5px 11px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(6px);
+    transition: opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .today-split.apps-expanded .clock-return-hint {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
   }
 
-  /* Right-Edge Compact Icon Dock -> Smooth Expand on Hover */
-  .app-dock {
-    position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 25;
-    width: 96px;
-    max-height: calc(100% - 16px);
-    overflow-y: auto;
-    overflow-x: hidden;
-    background: rgba(36, 36, 40, 0.72);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid var(--hairline);
-    border-radius: 14px;
-    padding: 8px 9px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
-                background 0.25s ease,
-                border-color 0.25s ease,
-                box-shadow 0.32s ease,
-                padding 0.3s ease;
+  .card.today-stage-card .cat-summary {
+    position: relative;
+    z-index: 4;
+    padding: 12px 24px 16px;
+    border-top: 1px solid var(--hairline);
+    justify-content: flex-start;
+    gap: 10px 24px;
+    flex-shrink: 0;
+    transition: opacity 0.28s ease;
   }
-  :root[data-theme="light"] .app-dock {
-    background: rgba(255, 255, 255, 0.78);
+  .today-split.apps-expanded ~ .cat-summary {
+    border-top-color: var(--hairline);
   }
-  .app-dock::-webkit-scrollbar { width: 4px; }
-  .app-dock::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 99px; }
-  .app-dock:hover,
-  .app-dock.expanded {
-    width: 282px;
-    padding: 10px 12px;
-    background: rgba(36, 36, 40, 0.94);
-    border-color: var(--hairline-strong);
-    box-shadow: var(--shadow-pop);
-  }
-  :root[data-theme="light"] .app-dock:hover,
-  :root[data-theme="light"] .app-dock.expanded {
-    background: rgba(255, 255, 255, 0.96);
-  }
-  .dock-head {
+
+  /* Right Split Panel: Compact (30%) <-> Detailed (70%) */
+  .dock-panel-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 2px 3px 6px;
-    border-bottom: 1px solid var(--hairline);
-    margin-bottom: 2px;
+    padding: 14px 16px 10px;
+    flex-shrink: 0;
     white-space: nowrap;
   }
-  .dock-head-title { font-size: 11px; font-weight: 600; color: var(--text-2); letter-spacing: 0.02em; }
-  .dock-head-hint {
-    font-size: 11px; color: var(--text-3);
-    opacity: 0; transition: opacity 0.2s ease;
+  .dock-panel-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .dock-panel-action {
+    border: none;
+    background: var(--surface-2);
+    color: var(--text-2);
+    border-radius: 99px;
+    padding: 3px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.16s, color 0.16s;
   }
-  .app-dock:hover .dock-head-hint,
-  .app-dock.expanded .dock-head-hint { opacity: 1; }
+  .dock-panel-action:hover { background: var(--surface-hover); color: var(--text); }
+
+  .dock-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .dock-list::-webkit-scrollbar { width: 5px; }
+  .dock-list::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 99px; }
 
   .dock-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 5px;
-    border-radius: 9px;
-    cursor: pointer;
-    transition: background 0.16s ease;
+    gap: 10px;
+    padding: 8px 9px;
+    border-radius: 10px;
+    transition: background 0.16s ease, padding 0.36s cubic-bezier(0.22, 1, 0.36, 1);
     min-width: 0;
   }
-  .dock-row:hover { background: var(--surface-hover); }
+  .dock-row:hover { background: var(--surface-2); }
+  .today-split.apps-expanded .dock-row {
+    padding: 10px 12px;
+    gap: 12px;
+  }
   .dock-rank {
-    width: 13px;
-    font-size: 11px;
+    width: 16px;
+    font-size: 11.5px;
     font-weight: 600;
     color: var(--text-3);
     text-align: center;
     flex-shrink: 0;
   }
-  .dock-row:nth-child(2) .dock-rank { color: var(--text-2); }
+  .dock-row:first-child .dock-rank { color: var(--text); }
   .app-ico {
-    width: 24px; height: 24px;
-    border-radius: 6px;
+    width: 26px; height: 26px;
+    border-radius: 7px;
     background: var(--surface-2);
     display: inline-flex; align-items: center; justify-content: center;
     flex-shrink: 0; overflow: hidden;
-    font-size: 11px; font-weight: 600; color: var(--text-2);
+    font-size: 11.5px; font-weight: 600; color: var(--text-2);
   }
   .app-ico img { width: 20px; height: 20px; object-fit: contain; display: block; }
-  .dock-mini-bar-wrap {
-    width: 24px;
-    height: 4px;
+
+  /* Compact state (30%): short proportional color pill bar only */
+  .dock-compact-zone {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 1;
+    transition: opacity 0.22s ease;
+  }
+  .today-split.apps-expanded .dock-compact-zone {
+    display: none;
+  }
+  .dock-short-track {
+    width: 44px;
+    height: 5px;
     border-radius: 99px;
     background: var(--surface-2);
     overflow: hidden;
     flex-shrink: 0;
-    transition: opacity 0.18s ease, width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .dock-mini-bar { height: 100%; border-radius: 99px; }
-  .app-dock:hover .dock-mini-bar-wrap,
-  .app-dock.expanded .dock-mini-bar-wrap {
-    width: 0; opacity: 0; margin: 0;
-  }
+  .dock-short-fill { height: 100%; border-radius: 99px; }
 
-  .dock-detail {
+  /* Detailed state (70%): full app name, category pill, percentage, exact duration & full bar */
+  .dock-detail-zone {
     flex: 1;
     min-width: 0;
-    opacity: 0;
-    transform: translateX(6px);
-    transition: opacity 0.22s ease 0.05s, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) 0.03s;
-    pointer-events: none;
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+    animation: dockFadeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  .app-dock:hover .dock-detail,
-  .app-dock.expanded .dock-detail {
-    opacity: 1;
-    transform: translateX(0);
-    pointer-events: auto;
+  .today-split.apps-expanded .dock-detail-zone {
+    display: flex;
+  }
+  @keyframes dockFadeIn {
+    from { opacity: 0; transform: translateX(10px); }
+    to   { opacity: 1; transform: translateX(0); }
   }
   .dock-detail-top {
     display: flex; align-items: baseline; justify-content: space-between;
-    gap: 8px; white-space: nowrap;
+    gap: 10px;
+  }
+  .dock-app-left {
+    display: flex; align-items: center; gap: 8px; min-width: 0;
   }
   .dock-app-name {
-    font-size: 12.5px; font-weight: 500; color: var(--text);
-    overflow: hidden; text-overflow: ellipsis;
+    font-size: 13.5px; font-weight: 500; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .dock-app-dur { font-size: 12px; font-weight: 600; color: var(--text); flex-shrink: 0; }
-  .dock-detail-bot {
-    display: flex; align-items: center; gap: 8px; margin-top: 3px;
+  .dock-cat-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; color: var(--text-2);
+    background: var(--surface-2); border-radius: 99px;
+    padding: 2px 8px; flex-shrink: 0;
   }
-  .dock-cat-pill {
-    font-size: 11px; color: var(--text-2); white-space: nowrap;
-    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  .dock-app-right {
+    display: flex; align-items: baseline; gap: 8px; flex-shrink: 0;
   }
+  .dock-app-dur { font-size: 13px; font-weight: 600; color: var(--text); }
+  .dock-app-pct { font-size: 11.5px; color: var(--text-3); min-width: 30px; text-align: right; }
   .dock-full-track {
-    flex: 1; height: 3.5px; border-radius: 99px;
-    background: var(--surface-2); overflow: hidden; min-width: 30px;
+    width: 100%; height: 5px; border-radius: 99px;
+    background: var(--surface-2); overflow: hidden;
   }
   .dock-full-fill { height: 100%; border-radius: 99px; }
 
@@ -798,9 +884,12 @@
             </div>
           </div>
 
-          <div id="hero-body" class="today-middle-wrap">
-            <div id="main-chart"></div>
-            <div id="today-app-dock" class="app-dock" style="display:none"></div>
+          <div id="hero-body">
+            <div id="split-left">
+              <div id="main-chart"></div>
+              <button id="btn-clock-return" class="clock-return-hint" type="button">‹ 返回表盘</button>
+            </div>
+            <div id="today-app-dock" class="split-right" style="display:none"></div>
           </div>
           <div id="cat-ribbon" class="ribbon"></div>
           <div id="cat-summary" class="cat-summary"></div>
@@ -1001,6 +1090,8 @@
     tab: 'overview',
     range: '7d',
     chartMode: 'hourly', // daily | hourly
+    todaySplit: 'clock', // clock (70/30) | apps (30/70)
+    currentNowDeg: 0,
     selectedDayIdx: -1,  // -1 = whole range aggregate
     filterTagId: null,   // null = all categories
     editingColorTagId: null,
@@ -1155,11 +1246,15 @@
     const activeDay = state.selectedDayIdx >= 0 ? days[state.selectedDayIdx] : null;
     const isSingleDayClock = isTodayView || (days.length === 1 && !state.range.startsWith('week:'));
 
-    // Toggle scenic full-center stage on Today view; hide horizontal ribbon & standalone apps card on Today
+    // Toggle scenic 70/30 <-> 30/70 split stage on Today view; hide horizontal ribbon & bottom apps card
     $('hero-card').classList.toggle('today-stage-card', isTodayView);
-    $('hero-body').className = isTodayView ? 'today-middle' : '';
+    $('hero-body').className = isTodayView
+      ? `today-split${state.todaySplit === 'apps' ? ' apps-expanded' : ''}`
+      : '';
+    $('split-left').className = isTodayView ? 'split-left' : '';
     $('main-chart').style.flex = isTodayView ? '1' : '';
     $('main-chart').style.height = isTodayView ? '100%' : '';
+    $('btn-clock-return').style.display = isTodayView ? '' : 'none';
     $('cat-ribbon').style.display = isTodayView ? 'none' : 'flex';
     $('apps-card').style.display = isTodayView ? 'none' : 'block';
     $('today-app-dock').style.display = isTodayView ? 'flex' : 'none';
@@ -1288,48 +1383,108 @@
     return `<span class="app-ico"><img src="${src}" alt="" onerror="this.remove();this.parentNode.textContent='${letter.replace(/'/g, '')}'"/></span>`;
   }
 
+  function getPointerFramingDelta(nowDeg) {
+    // Rotate dial via shortest path so pointer points horizontal-right & tilted 30° downward (120° clockwise from 12 o'clock)
+    return ((120 - nowDeg + 540) % 360) - 180;
+  }
+
+  function applyTodaySplitVisuals() {
+    const body = $('hero-body');
+    const plane = $('dial-tilt-plane');
+    const toggleBtn = $('btn-dock-toggle');
+    const isApps = state.todaySplit === 'apps';
+    if (body && state.range === 'today') {
+      body.classList.toggle('apps-expanded', isApps);
+    }
+    if (toggleBtn) {
+      toggleBtn.textContent = isApps ? '‹ 收起' : '展开 ›';
+    }
+    if (plane) {
+      plane.classList.remove('lighting-active');
+      if (isApps) {
+        const delta = getPointerFramingDelta(state.currentNowDeg);
+        plane.style.transform = `rotateX(22deg) rotateY(0deg) rotateZ(${delta.toFixed(2)}deg)`;
+      } else {
+        plane.style.transform = `rotateX(41deg) rotateY(0deg) rotateZ(-12deg)`;
+      }
+    }
+  }
+
+  let splitAnimUntil = 0;
+
+  function setTodaySplit(mode) {
+    if (state.todaySplit === mode) return;
+    state.todaySplit = mode;
+    splitAnimUntil = performance.now() + 720;
+    applyTodaySplitVisuals();
+  }
+
   function renderTodayAppDock(day) {
     const dock = $('today-app-dock');
     const tm = tagMap();
-    let rows = (day?.top_procs || []).slice(0, 7);
+    let rows = (day?.top_procs || []).slice(0, 8);
     if (state.filterTagId) rows = rows.filter(r => r.tag_id === state.filterTagId);
+    const totalDayMin = Math.max(1, Object.values(day?.totals || {}).reduce((a, b) => a + b, 0));
+    const isApps = state.todaySplit === 'apps';
+
     if (!rows.length) {
-      dock.innerHTML = `<div class="dock-head"><span class="dock-head-title">排行</span></div><div class="caption" style="padding:12px 4px;text-align:center">暂无</div>`;
+      dock.innerHTML = `<div class="dock-panel-head"><span class="dock-panel-title">常用软件</span></div>
+        <div class="caption" style="padding:24px 12px;text-align:center">暂无记录</div>`;
       return;
     }
+
     const maxM = Math.max(...rows.map(r => r.minutes), 1);
-    dock.innerHTML = `<div class="dock-head">
-        <span class="dock-head-title">常用排行</span>
-        <span class="dock-head-hint">今日前 ${rows.length}</span>
-      </div>` + rows.map((r, i) => {
+    dock.innerHTML = `<div class="dock-panel-head">
+        <span class="dock-panel-title">常用软件</span>
+        <button id="btn-dock-toggle" class="dock-panel-action" type="button">${isApps ? '‹ 收起' : '展开 ›'}</button>
+      </div>
+      <div class="dock-list">` + rows.map((r, i) => {
       const col = tagColor(r.tag_id);
       const tname = tm[r.tag_id]?.name || '未分类';
-      const pct = Math.max(12, (r.minutes / maxM) * 100);
+      const pctMax = Math.max(14, (r.minutes / maxM) * 100);
+      const pctShare = Math.max(1, Math.round((r.minutes / totalDayMin) * 100));
       const disp = cleanAppTitle(r.name);
       return `<div class="dock-row" data-tid="${r.tag_id}">
         <span class="dock-rank num">${i + 1}</span>
         ${appIconHtml(r.name, r.path)}
-        <div class="dock-mini-bar-wrap"><div class="dock-mini-bar" style="width:${pct.toFixed(0)}%;background:${col}"></div></div>
-        <div class="dock-detail">
+        <div class="dock-compact-zone">
+          <div class="dock-short-track"><div class="dock-short-fill" style="width:${pctMax.toFixed(0)}%;background:${col}"></div></div>
+        </div>
+        <div class="dock-detail-zone">
           <div class="dock-detail-top">
-            <span class="dock-app-name" title="${r.name}">${disp}</span>
-            <span class="dock-app-dur num">${fmtShort(r.minutes)}</span>
+            <div class="dock-app-left">
+              <span class="dock-app-name" title="${r.name}">${disp}</span>
+              <span class="dock-cat-badge"><span class="dot" style="width:6px;height:6px;background:${col}"></span>${tname}</span>
+            </div>
+            <div class="dock-app-right">
+              <span class="dock-app-dur num">${fmtDur(r.minutes)}</span>
+              <span class="dock-app-pct num">${pctShare}%</span>
+            </div>
           </div>
-          <div class="dock-detail-bot">
-            <span class="dock-cat-pill"><span class="dot" style="width:6px;height:6px;background:${col}"></span>${tname}</span>
-            <div class="dock-full-track"><div class="dock-full-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
-          </div>
+          <div class="dock-full-track"><div class="dock-full-fill" style="width:${pctMax.toFixed(1)}%;background:${col}"></div></div>
         </div>
       </div>`;
-    }).join('');
+    }).join('') + `</div>`;
 
-    // Hovering an app row gently spotlights its category on the clock rim; clicking locks filter
+    // Clicking anywhere in compact 30% right space expands it to 70% + animates clock left & rotated!
+    dock.onclick = e => {
+      if (e.target.closest('#btn-dock-toggle')) {
+        e.stopPropagation();
+        setTodaySplit(state.todaySplit === 'apps' ? 'clock' : 'apps');
+        return;
+      }
+      if (state.todaySplit !== 'apps') {
+        setTodaySplit('apps');
+      }
+    };
+
+    // Hovering a row spotlights its category on the clock rim; in detailed mode clicking row filters by category
     dock.querySelectorAll('.dock-row').forEach(row => {
       const tid = row.dataset.tid;
       row.onmouseenter = () => {
         if (state.filterTagId) return;
         document.querySelectorAll('#main-chart .dial-rim-seg').forEach(seg => {
-          seg.style.opacity = seg.dataset.tid === tid ? '1' : '0.16';
+          seg.style.opacity = seg.dataset.tid === tid ? '1' : '0.18';
         });
       };
       row.onmouseleave = () => {
@@ -1338,15 +1493,13 @@
           seg.style.opacity = '0.94';
         });
       };
-      row.onclick = () => {
+      row.onclick = e => {
+        if (state.todaySplit !== 'apps') return; // let dock.onclick expand first
+        e.stopPropagation();
         state.filterTagId = state.filterTagId === tid ? null : tid;
         renderOverview();
       };
     });
-
-    if (new URLSearchParams(location.search).get('dock') === 'open') {
-      dock.classList.add('expanded');
-    }
   }
 
   function polar(cx, cy, r, deg) {
@@ -1385,6 +1538,7 @@
     const now = new Date();
     const nowMin = isLiveToday ? (now.getHours() * 60 + now.getMinutes()) : 1440;
     const nowDeg = (nowMin / 1440) * 360;
+    state.currentNowDeg = nowDeg;
 
     // Build 5-min timeline slices (fallback to hourly if empty)
     let slices = (d.timeline || []).map(s => ({
@@ -1419,7 +1573,11 @@
     const restLx = Math.cos(sunAngle) * 0.48;
     const restLy = Math.sin(sunAngle) * 0.42 - 0.35;
 
-    let svg = `<div class="dial-scene"><div id="dial-tilt-plane" class="dial-tilt-plane"><div id="dial-floor-shadow" class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
+    const initPlaneTransform = (state.range === 'today' && state.todaySplit === 'apps')
+      ? `rotateX(22deg) rotateY(0deg) rotateZ(${getPointerFramingDelta(nowDeg).toFixed(2)}deg)`
+      : `rotateX(41deg) rotateY(0deg) rotateZ(-12deg)`;
+
+    let svg = `<div class="dial-scene"><div class="dial-motion-carrier"><div id="dial-tilt-plane" class="dial-tilt-plane" style="transform:${initPlaneTransform}"><div id="dial-floor-shadow" class="dial-floor-shadow"></div><svg class="dial-svg" viewBox="0 0 600 600">
       <defs>
         <radialGradient id="dialSpecular" cx="35%" cy="30%" r="68%">
           <stop offset="0%" stop-color="${sheenPeak}"/>
@@ -1522,7 +1680,7 @@
       <circle cx="${cx - 2}" cy="${cy - 2}" r="4" fill="#FFFFFF" opacity="${isLight ? '0.68' : '0.14'}"/>
     </g>`;
 
-    svg += `</svg></div></div>`;
+    svg += `</svg></div></div></div>`;
     const box = $('main-chart');
     box.innerHTML = svg;
 
@@ -1566,12 +1724,17 @@
     let tgtX = restLx, tgtY = restLy;
     let rafId = 0;
 
-    function applyLight(lx, ly) {
-      // 1. Subtle weighted 3D parallax tilt
-      const rx = 41 - ly * 5.2;
-      const ry = lx * 5.8;
-      const rz = -12 + lx * 1.8;
-      plane.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+    function applyLight(lx, ly, allowParallax) {
+      const isApps = state.range === 'today' && state.todaySplit === 'apps';
+
+      // 1. Subtle weighted 3D parallax tilt (only after split transition settles in clock-focus mode)
+      if (allowParallax && !isApps && performance.now() > splitAnimUntil) {
+        plane.classList.add('lighting-active');
+        const rx = 41 - ly * 5.2;
+        const ry = lx * 5.8;
+        const rz = -12 + lx * 1.8;
+        plane.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
+      }
 
       // 2. Overhead specular sheen hotspot across flat dial face
       if (spec) {
@@ -1598,14 +1761,16 @@
       }
     }
 
+    let pointerInside = false;
     function tick() {
       curX += (tgtX - curX) * 0.12;
       curY += (tgtY - curY) * 0.12;
-      applyLight(curX, curY);
+      applyLight(curX, curY, pointerInside);
       if (Math.abs(tgtX - curX) > 0.002 || Math.abs(tgtY - curY) > 0.002) {
         rafId = requestAnimationFrame(tick);
       } else {
         rafId = 0;
+        if (!pointerInside) plane.classList.remove('lighting-active');
       }
     }
 
@@ -1614,23 +1779,33 @@
     }
 
     function onMove(e) {
-      const r = stage.getBoundingClientRect();
+      const leftPane = $('split-left');
+      if (!leftPane) return;
+      const r = leftPane.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      // Dial sits slightly left of stage center
-      const cx = r.left + r.width * 0.44;
-      const cy = r.top + r.height * 0.52;
-      tgtX = Math.max(-1, Math.min(1, (e.clientX - cx) / (r.width * 0.46)));
-      tgtY = Math.max(-1, Math.min(1, (e.clientY - cy) / (r.height * 0.46)));
+      const insideLeft = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      pointerInside = insideLeft;
+      if (!insideLeft) {
+        tgtX = restLx;
+        tgtY = restLy;
+        schedule();
+        return;
+      }
+      const cx = r.left + r.width * 0.5;
+      const cy = r.top + r.height * 0.5;
+      tgtX = Math.max(-1, Math.min(1, (e.clientX - cx) / (r.width * 0.5)));
+      tgtY = Math.max(-1, Math.min(1, (e.clientY - cy) / (r.height * 0.5)));
       schedule();
     }
 
     function onLeave() {
+      pointerInside = false;
       tgtX = restLx;
       tgtY = restLy;
       schedule();
     }
 
-    applyLight(curX, curY);
+    applyLight(curX, curY, false);
     stage.addEventListener('mousemove', onMove);
     stage.addEventListener('mouseleave', onLeave);
     return () => {
@@ -2173,6 +2348,18 @@
   });
 
   $('btn-clear-cat').onclick = () => { state.filterTagId = null; renderOverview(); };
+
+  // Clicking left 30% clock stage (or return pill) when apps are expanded glides back to 70/30 clock focus
+  $('split-left').onclick = e => {
+    if (state.range === 'today' && state.todaySplit === 'apps') {
+      e.stopPropagation();
+      setTodaySplit('clock');
+    }
+  };
+  $('btn-clock-return').onclick = e => {
+    e.stopPropagation();
+    setTodaySplit('clock');
+  };
 
   document.querySelectorAll('#range-seg button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#range-seg button').forEach(x => x.classList.remove('active'));
