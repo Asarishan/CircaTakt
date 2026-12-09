@@ -1397,7 +1397,8 @@ public sealed class ReportArchiveService
                 if (!dense && acc > 0.05)
                 {
                     double ty = Math.Max(10, pT + ch - (acc / maxH) * ch - 3);
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{ty:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"{valCol}\">{acc:0.1}h</text>");
+                    sb.Append(string.Create(CultureInfo.InvariantCulture,
+                        $"<text x=\"{cx:0.0}\" y=\"{ty:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"{valCol}\">{acc:0.0}h</text>"));
                 }
                 if (!dense || i % 7 == 0)
                     sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 5}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"{lblCol}\">{H(dense ? d.Label : d.Wd)}</text>");

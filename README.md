@@ -20,11 +20,19 @@ Windows 下的纯本地桌面时间记录与个人节律复盘工具。
 
 ## 界面预览
 
-<!-- 建议放 2-3 张你的实机截图（放在 docs/screenshots/ 目录）：
-1. 今日 24 小时表盘（深色磨砂）
-2. 近 7 天视图或报告堆单页 PDF 阅览
-3. （可选）关闭主窗收进托盘后的任务管理器内存占用实测图
--->
+**今日 24 小时表盘与磨砂粒子背景**
+
+![今日 24 小时表盘](docs/screenshots/today-dial.png)
+
+**多日 24 小时热力分布、分类趋势与全天占比双环**
+
+![近 7 天总览](docs/screenshots/week-overview.png)
+
+**单页 A4 周期总结报告（跟随深/浅色主题，含极坐标玫瑰时段图）**
+
+<p align="center">
+  <img src="docs/screenshots/report-dark.png" width="680" alt="单页周期总结报告" />
+</p>
 
 ---
 
