@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="Assets/timegrid-icon.svg" width="56" height="56" alt="TimeGrid Icon" />
+</p>
+
 # TimeGrid
 
 > **Windows 零内容隐私个人时间遥测与 AI 节律底座**  

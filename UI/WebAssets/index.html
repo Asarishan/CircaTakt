@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>TimeGrid</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='8' y='8' width='240' height='240' rx='56' fill='%2316181E'/%3E%3Cpath d='M60 118 Q52 74 62 46 Q92 50 112 78Z' fill='%23323745'/%3E%3Cpath d='M196 118 Q204 74 194 46 Q164 50 144 78Z' fill='%23323745'/%3E%3Ccircle cx='128' cy='138' r='74' fill='%2314151A'/%3E%3Cg fill='none' stroke-width='16' stroke-linecap='round'%3E%3Cpath d='M54.55 128.98 A74 74 0 0 1 118.98 64.55' stroke='%230A84FF'/%3E%3Cpath d='M137.02 64.55 A74 74 0 0 1 201.45 128.98' stroke='%23F25C54'/%3E%3Cpath d='M201.45 147.02 A74 74 0 0 1 137.02 211.45' stroke='%2330D158'/%3E%3Cpath d='M118.98 211.45 A74 74 0 0 1 54.55 147.02' stroke='%23FF9F0A'/%3E%3C/g%3E%3Cpath d='M128 96 C128 128.5 137.5 138 170 138 C137.5 138 128 147.5 128 180 C128 147.5 118.5 138 86 138 C118.5 138 128 128.5 128 96Z' fill='%23F4F8FF'/%3E%3C/svg%3E" />
 <style>
   :root {
     --bg: #141519;
@@ -108,10 +109,11 @@
     padding: 0; justify-content: center;
   }
   .brand-mark {
-    width: 18px; height: 18px; border-radius: 5px;
-    display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px; padding: 2.5px;
-    background: var(--surface-2); flex-shrink: 0;
+    width: 24px; height: 24px; border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
   }
+  .brand-mark svg { width: 24px; height: 24px; display: block; }
   .brand-name {
     font-size: 13px; font-weight: 600; letter-spacing: -0.01em; color: var(--text);
     white-space: nowrap; overflow: hidden;
@@ -1611,10 +1613,34 @@
 
     <div id="side-drag" class="side-drag">
       <div class="brand-mark" aria-hidden="true">
-        <span style="background:#0A84FF;border-radius:1.5px"></span>
-        <span style="background:#F25C54;border-radius:1.5px"></span>
-        <span style="background:#FF9F0A;border-radius:1.5px"></span>
-        <span style="background:#30D158;border-radius:1.5px"></span>
+        <svg viewBox="0 0 256 256" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="tgBgG" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A1C22"/>
+              <stop offset="100%" stop-color="#121318"/>
+            </linearGradient>
+            <linearGradient id="tgStarG" x1="20%" y1="15%" x2="85%" y2="85%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="65%" stop-color="#EEF4FF"/>
+              <stop offset="100%" stop-color="#D4E4FF"/>
+            </linearGradient>
+            <linearGradient id="tgEarG" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#363B4A"/>
+              <stop offset="100%" stop-color="#252934"/>
+            </linearGradient>
+          </defs>
+          <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tgBgG)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+          <path d="M 60 118 Q 52 74 62 46 Q 92 50 112 78 Z" fill="url(#tgEarG)"/>
+          <path d="M 196 118 Q 204 74 194 46 Q 164 50 144 78 Z" fill="url(#tgEarG)"/>
+          <circle cx="128" cy="138" r="74" fill="#14151A"/>
+          <g fill="none" stroke-width="18" stroke-linecap="round">
+            <path d="M 54.55 128.98 A 74 74 0 0 1 118.98 64.55" stroke="#0A84FF"/>
+            <path d="M 137.02 64.55 A 74 74 0 0 1 201.45 128.98" stroke="#F25C54"/>
+            <path d="M 201.45 147.02 A 74 74 0 0 1 137.02 211.45" stroke="#30D158"/>
+            <path d="M 118.98 211.45 A 74 74 0 0 1 54.55 147.02" stroke="#FF9F0A"/>
+          </g>
+          <path d="M 128 96 C 128 128.5, 137.5 138, 170 138 C 137.5 138, 128 147.5, 128 180 C 128 147.5, 118.5 138, 86 138 C 118.5 138, 128 128.5, 128 96 Z" fill="url(#tgStarG)"/>
+        </svg>
       </div>
       <span class="brand-name">TimeGrid</span>
     </div>

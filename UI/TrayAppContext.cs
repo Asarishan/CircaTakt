@@ -119,9 +119,6 @@ public sealed class TrayAppContext : ApplicationContext
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     private const int DWMWCP_ROUNDSMALL = 3;
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool DestroyIcon(IntPtr hIcon);
-
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -135,6 +132,7 @@ public sealed class TrayAppContext : ApplicationContext
     private readonly ToolStripMenuItem _pauseItem;
     private readonly Icon _activeIcon;
     private readonly Icon _pausedIcon;
+    private readonly Icon _windowIcon;
     private MainWindow? _mainWindow;
     private Rectangle? _lastWindowBounds;
     private bool _exiting;
@@ -144,8 +142,9 @@ public sealed class TrayAppContext : ApplicationContext
         _store = store;
         _tracker = tracker;
         _server = server;
-        _activeIcon = CreateSoftGridIcon(paused: false);
-        _pausedIcon = CreateSoftGridIcon(paused: true);
+        _activeIcon = TimeGridIconRenderer.CreateTrayIcon(paused: false, size: 32);
+        _pausedIcon = TimeGridIconRenderer.CreateTrayIcon(paused: true, size: 32);
+        _windowIcon = TimeGridIconRenderer.CreateTrayIcon(paused: false, size: 64);
 
         // 轻量隐藏 UI 派发锚点：即使主窗口与 WebView2 完全释放，托盘线程调度依旧安全可用
         _uiDispatcher = new Control();
@@ -203,7 +202,7 @@ public sealed class TrayAppContext : ApplicationContext
         if (_exiting) return;
         if (_mainWindow == null || _mainWindow.IsDisposed)
         {
-            var win = new MainWindow(_store, _server, _activeIcon, _lastWindowBounds);
+            var win = new MainWindow(_store, _server, _windowIcon, _lastWindowBounds);
             win.RequestExit += ExitApp;
             win.FormClosing += (_, _) =>
             {
@@ -321,65 +320,6 @@ public sealed class TrayAppContext : ApplicationContext
         catch { }
     }
 
-    private static Icon CreateSoftGridIcon(bool paused)
-    {
-        using var bmp = new Bitmap(32, 32);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Color.Transparent);
-
-        using var bgPath = RoundedRect(new Rectangle(1, 1, 30, 30), 7);
-        using var bgBrush = new SolidBrush(Color.FromArgb(32, 32, 32));
-        using var borderPen = new Pen(Color.FromArgb(72, 255, 255, 255), 1.2f);
-        g.FillPath(bgBrush, bgPath);
-        g.DrawPath(borderPen, bgPath);
-
-        if (paused)
-        {
-            using var gray = new SolidBrush(Color.FromArgb(160, 160, 160));
-            using var p1 = RoundedRect(new Rectangle(9, 8, 5, 16), 2);
-            using var p2 = RoundedRect(new Rectangle(18, 8, 5, 16), 2);
-            g.FillPath(gray, p1);
-            g.FillPath(gray, p2);
-        }
-        else
-        {
-            FillRounded(g, new Rectangle(6, 6, 9, 9), 2, Color.FromArgb(79, 134, 247));
-            FillRounded(g, new Rectangle(17, 6, 9, 9), 2, Color.FromArgb(229, 107, 91));
-            FillRounded(g, new Rectangle(6, 17, 9, 9), 2, Color.FromArgb(230, 168, 50));
-            FillRounded(g, new Rectangle(17, 17, 9, 9), 2, Color.FromArgb(52, 179, 126));
-        }
-
-        IntPtr hIcon = bmp.GetHicon();
-        try
-        {
-            return (Icon)Icon.FromHandle(hIcon).Clone();
-        }
-        finally
-        {
-            DestroyIcon(hIcon);
-        }
-    }
-
-    private static void FillRounded(Graphics g, Rectangle rect, int radius, Color color)
-    {
-        using var path = RoundedRect(rect, radius);
-        using var brush = new SolidBrush(color);
-        g.FillPath(brush, path);
-    }
-
-    private static GraphicsPath RoundedRect(Rectangle bounds, int radius)
-    {
-        int d = radius * 2;
-        var path = new GraphicsPath();
-        path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
-        path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
-        path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
-        path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
-    }
-
     private void ExitApp()
     {
         if (_exiting) return;
@@ -397,6 +337,7 @@ public sealed class TrayAppContext : ApplicationContext
         _menu.Dispose();
         _activeIcon.Dispose();
         _pausedIcon.Dispose();
+        _windowIcon.Dispose();
         _uiDispatcher.Dispose();
         ExitThread();
     }

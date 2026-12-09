@@ -8,6 +8,7 @@
     <AssemblyName>TimeGrid</AssemblyName>
     <RootNamespace>TimeGrid</RootNamespace>
     <Version>0.4.0</Version>
+    <ApplicationIcon>Assets\TimeGrid.ico</ApplicationIcon>
     <Description>TimeGrid - Windows 零内容隐私个人时间遥测与 AI 节律底座</Description>
   </PropertyGroup>
 

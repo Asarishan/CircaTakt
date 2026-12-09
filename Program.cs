@@ -10,6 +10,15 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--export-ico", StringComparison.OrdinalIgnoreCase))
+            {
+                TimeGridIconRenderer.SaveMultiResolutionIco(args[i + 1]);
+                return;
+            }
+        }
+
         bool isMcp = args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase));
         if (isMcp)
         {

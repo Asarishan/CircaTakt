@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A1C22"/>
+      <stop offset="100%" stop-color="#121318"/>
+    </linearGradient>
+    <linearGradient id="starGrad" x1="20%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="65%" stop-color="#EEF4FF"/>
+      <stop offset="100%" stop-color="#D4E4FF"/>
+    </linearGradient>
+    <linearGradient id="earGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#363B4A"/>
+      <stop offset="100%" stop-color="#252934"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 深炭灰圆角底板（适配深浅色任务栏与桌面） -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bgGrad)" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+
+  <!-- 左猫耳（外轮廓 + 内耳阴影） -->
+  <path d="M 60 118 Q 52 74 62 46 Q 92 50 112 78 Z" fill="url(#earGrad)"/>
+  <path d="M 69 102 Q 65 76 70 60 Q 88 64 100 81 Z" fill="#1C1F28"/>
+
+  <!-- 右猫耳（对称镜像） -->
+  <path d="M 196 118 Q 204 74 194 46 Q 164 50 144 78 Z" fill="url(#earGrad)"/>
+  <path d="M 187 102 Q 191 76 186 60 Q 168 64 156 81 Z" fill="#1C1F28"/>
+
+  <!-- 内表盘暗底（遮盖耳根衔接处） -->
+  <circle cx="128" cy="138" r="74" fill="#14151A"/>
+
+  <!-- 四色断环表盘：圆心 (128, 138)，半径 74，每段跨度 76°，正交方向留呼吸缺口 -->
+  <g fill="none" stroke-width="15" stroke-linecap="round">
+    <!-- 左上：专注/学习 (#0A84FF) -->
+    <path d="M 54.55 128.98 A 74 74 0 0 1 118.98 64.55" stroke="#0A84FF"/>
+    <!-- 右上：娱乐/游戏 (#F25C54) -->
+    <path d="M 137.02 64.55 A 74 74 0 0 1 201.45 128.98" stroke="#F25C54"/>
+    <!-- 右下：事务/兼职 (#30D158) -->
+    <path d="M 201.45 147.02 A 74 74 0 0 1 137.02 211.45" stroke="#30D158"/>
+    <!-- 左下：沟通/影音 (#FF9F0A) -->
+    <path d="M 118.98 211.45 A 74 74 0 0 1 54.55 147.02" stroke="#FF9F0A"/>
+  </g>
+
+  <!-- 中心 Gemini 四角星菱形 -->
+  <path d="M 128 96
+           C 128 128.5, 137.5 138, 170 138
+           C 137.5 138, 128 147.5, 128 180
+           C 128 147.5, 118.5 138, 86 138
+           C 118.5 138, 128 128.5, 128 96 Z"
+        fill="url(#starGrad)"/>
+</svg>
