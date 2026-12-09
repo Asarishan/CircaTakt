@@ -177,7 +177,11 @@ public sealed class ReportArchiveService
                     }
                 }
             }
-            string domId = bucketTags.Count > 0 ? bucketTags.OrderByDescending(k => k.Value).First().Key : "";
+            var topBucket = bucketTags.Count > 0 ? bucketTags.OrderByDescending(k => k.Value).First() : default;
+            string domId = bucketTags.Count > 0 ? topBucket.Key : "";
+            double domMin = bucketTags.Count > 0 ? topBucket.Value : 0;
+            double blockCapMin = pd.Hours.Length * 60.0 * denomDays;
+            double domBlockPct = blockCapMin > 0 ? Math.Round((domMin / blockCapMin) * 100.0, 1) : 0;
             string domName = tagMap.TryGetValue(domId, out var td) ? td.Name : (sumM > 0 ? "未分类" : "无活跃");
             string domCol = td?.Color ?? "#636775";
             fivePeriods.Add(new PeriodRhythmDto
@@ -186,7 +190,9 @@ public sealed class ReportArchiveService
                 Label = pd.Label,
                 Minutes = Math.Round(sumM, 1),
                 DominantTag = domName,
-                DominantColor = domCol
+                DominantColor = domCol,
+                DominantMinutes = Math.Round(domMin, 1),
+                DominantBlockPct = domBlockPct
             });
         }
 
@@ -902,21 +908,8 @@ public sealed class ReportArchiveService
         // 每日堆叠柱状 SVG（或单日 24 小时条带）
         string chartSvg = BuildPrintChartSvg(rep, tags);
 
-        // 24 小时同心圆时段分布图（参考主界面「时间占比」双环：外环 5 时段最常做的事，内环占全天比例）
-        string periodRingSvg = BuildPeriodRingSvg(b);
-        var periodLegend = new StringBuilder();
-        foreach (var p in b.FivePeriods)
-        {
-            string col = p.Minutes > 0 ? p.DominantColor : "#CBD5E1";
-            string dom = p.Minutes > 0 ? p.DominantTag : "无活跃";
-            periodLegend.Append($"""
-            <div class="p-row">
-              <span class="p-slot"><i class="dot" style="background:{H(col)}"></i>{H(p.Label)}</span>
-              <span class="p-dom">{H(dom)}</span>
-              <span class="p-dur num muted">{FmtShort(p.Minutes)}</span>
-            </div>
-            """);
-        }
+        // 24 小时极坐标玫瑰环图（按 5 个时段切分扇区，半径表示最常行为占该时段平均百分比；无需重复文字图例）
+        string periodRoseSvg = BuildPeriodRoseSvg(b);
 
         // 常用软件仅列前 5 项，保持一页清爽
         var appRows = new StringBuilder();
@@ -1047,18 +1040,9 @@ public sealed class ReportArchiveService
     background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 11px; padding: 11px 14px;
     display: flex; flex-direction: column;
   }
-  .ring-wrap { display: flex; justify-content: center; margin: 2px 0 6px; }
-  .p-legend { display: flex; flex-direction: column; gap: 4px; margin-top: auto; }
-  .p-row {
-    display: grid; grid-template-columns: 88px 1fr auto; align-items: center; gap: 6px;
-    font-size: 10.5px; padding: 2px 0; border-bottom: 1px dashed #EDF0F6;
-  }
-  .p-row:last-child { border-bottom: none; }
-  .p-slot { display: inline-flex; align-items: center; gap: 5px; color: #475467; font-weight: 500; }
-  .p-dom { font-weight: 600; color: #181E29; }
-  .p-dur { text-align: right; }
+  .ring-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2px 0; }
 
-  .apps-stack { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+  .apps-stack { display: flex; flex-direction: column; gap: 11px; margin-top: 4px; }
   .app-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
   .app-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .app-rank { width: 14px; font-size: 10.5px; font-weight: 600; }
@@ -1140,9 +1124,8 @@ public sealed class ReportArchiveService
 
   <div class="lower-grid">
     <div class="lower-card">
-      <div class="sec-head"><span>时段分布</span><span class="sec-sub">各时段最常进行</span></div>
-      <div class="ring-wrap">{{periodRingSvg}}</div>
-      <div class="p-legend">{{periodLegend}}</div>
+      <div class="sec-head"><span>时段分布</span><span class="sec-sub">半径为该时段最常行为占比</span></div>
+      <div class="ring-wrap">{{periodRoseSvg}}</div>
     </div>
 
     <div class="lower-card">
@@ -1170,109 +1153,120 @@ public sealed class ReportArchiveService
         return (cx + r * Math.Cos(rad), cy + r * Math.Sin(rad));
     }
 
-    private static string ArcStrokePath(double cx, double cy, double r, double startDeg, double endDeg)
+    private static string SectorPath(double cx, double cy, double rIn, double rOut, double startDeg, double endDeg)
     {
         double span = endDeg - startDeg;
-        if (span <= 0.2) return "";
+        if (span <= 0.2 || rOut <= rIn + 0.5) return "";
         if (span >= 359.5) span = 359.5;
         double eDeg = startDeg + span;
         int large = span > 180 ? 1 : 0;
-        var (x1, y1) = Polar(cx, cy, r, startDeg);
-        var (x2, y2) = Polar(cx, cy, r, eDeg);
+        var (x1, y1) = Polar(cx, cy, rOut, startDeg);
+        var (x2, y2) = Polar(cx, cy, rOut, eDeg);
+        var (x3, y3) = Polar(cx, cy, rIn, eDeg);
+        var (x4, y4) = Polar(cx, cy, rIn, startDeg);
         return string.Create(CultureInfo.InvariantCulture,
-            $"M {x1:0.00} {y1:0.00} A {r:0.00} {r:0.00} 0 {large} 1 {x2:0.00} {y2:0.00}");
+            $"M {x1:0.00} {y1:0.00} A {rOut:0.00} {rOut:0.00} 0 {large} 1 {x2:0.00} {y2:0.00} L {x3:0.00} {y3:0.00} A {rIn:0.00} {rIn:0.00} 0 {large} 0 {x4:0.00} {y4:0.00} Z");
     }
 
     /// <summary>
-    /// 绘制 24 小时双环时段分布图（外环按 5 个时段着色表示最常做的事，内环显示占全天比例）。
+    /// 绘制极坐标玫瑰环图（按 5 个时段切分扇区，颜色对应上方分类，半径表示该时段最常行为占该时段平均百分比）。
     /// </summary>
-    private static string BuildPeriodRingSvg(AiBriefDto b)
+    private static string BuildPeriodRoseSvg(AiBriefDto b)
     {
-        const double cx = 110, cy = 110, rOuter = 78, rInner = 59;
+        const double cx = 132, cy = 122, rIn = 33, rMax = 94;
         var pMap = b.FivePeriods.ToDictionary(p => p.Slot, StringComparer.OrdinalIgnoreCase);
 
         // 24 小时表盘角度：00:00 在正上方 0°，每小时 15°
-        var arcs = new (string Slot, double StartDeg, double EndDeg)[]
+        var slots = new (string Slot, string ShortLbl, double StartDeg, double EndDeg)[]
         {
-            ("early",      75, 135),  // 05–09
-            ("morning",   135, 180),  // 09–12
-            ("afternoon", 180, 270),  // 12–18
-            ("evening",   270, 345),  // 18–23
-            ("latenight", 345, 435),  // 23–05（跨过顶部 00:00）
+            ("early",     "05–09",  75, 135),
+            ("morning",   "09–12", 135, 180),
+            ("afternoon", "12–18", 180, 270),
+            ("evening",   "18–23", 270, 345),
+            ("latenight", "23–05", 345, 435),
         };
 
+        double maxPct = b.FivePeriods.Count > 0 ? b.FivePeriods.Max(p => p.DominantBlockPct) : 50;
+        double scaleCap = Math.Min(100.0, Math.Max(50.0, Math.Ceiling(maxPct / 10.0) * 10.0 + 8.0));
         double lifePct = Math.Min(100, (b.DailyAvgMinutes / 1440.0) * 100.0);
-        string paceCol = lifePct >= 50 ? "#E5484D" : (lifePct >= 35 ? "#F59E0B" : "#16A34A");
 
-        var sb = new StringBuilder("<svg viewBox=\"0 0 220 220\" style=\"width:170px;height:170px;display:block\">");
+        var defs = new StringBuilder("<defs>");
+        defs.Append("<radialGradient id=\"roseHubGrad\" cx=\"38%\" cy=\"32%\" r=\"70%\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#E9EEF6\"/></radialGradient>");
+        var body = new StringBuilder();
 
-        // 外圈 72 格细腻表盘刻度
-        for (int i = 0; i < 72; i++)
+        // 细腻同心极坐标参考虚线环
+        foreach (double frac in new[] { 0.35, 0.68, 1.0 })
         {
-            double deg = i * 5;
-            bool isMajor = i % 18 == 0;
-            bool isMid = i % 6 == 0 && !isMajor;
-            var (x1, y1) = Polar(cx, cy, isMajor ? 90 : (isMid ? 92 : 94), deg);
-            var (x2, y2) = Polar(cx, cy, 98, deg);
-            sb.Append(string.Create(CultureInfo.InvariantCulture,
-                $"<line x1=\"{x1:0.0}\" y1=\"{y1:0.0}\" x2=\"{x2:0.0}\" y2=\"{y2:0.0}\" stroke=\"{(isMajor ? "#94A3B8" : "#CBD5E1")}\" stroke-width=\"{(isMajor ? 1.2 : 0.75):0.00}\"/>"));
+            double rr = rIn + frac * (rMax - rIn);
+            body.Append(string.Create(CultureInfo.InvariantCulture,
+                $"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rr:0.0}\" fill=\"none\" stroke=\"#E2E8F0\" stroke-width=\"0.85\" stroke-dasharray=\"2 3.5\"/>"));
         }
 
-        // 4 个正点刻度标识（00 / 06 / 12 / 18）
-        var cardinals = new (string Txt, double Deg)[] { ("00", 0), ("06", 90), ("12", 180), ("18", 270) };
-        foreach (var (txt, deg) in cardinals)
+        int idx = 0;
+        foreach (var (slot, shortLbl, sRaw, eRaw) in slots)
         {
-            var (tx, ty) = Polar(cx, cy, 105.5, deg);
-            sb.Append(string.Create(CultureInfo.InvariantCulture,
-                $"<text x=\"{tx:0.0}\" y=\"{ty + 3:0.0}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"600\" fill=\"#647084\">{txt}</text>"));
-        }
-
-        // 中心静谧底盘 + 外环底轨
-        sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"46\" fill=\"#EEF2F8\" opacity=\"0.7\"/>");
-        sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rOuter}\" fill=\"none\" stroke=\"#E5E9F2\" stroke-width=\"8.5\"/>");
-
-        // 外环：5 个时段最常进行的分类色弧 + 交界空心小圆点
-        var nodes = new List<(double X, double Y, string Col)>();
-        foreach (var (slot, sRaw, eRaw) in arcs)
-        {
+            idx++;
             pMap.TryGetValue(slot, out var pd);
-            bool active = pd != null && pd.Minutes > 0;
-            string col = active ? pd!.DominantColor : "#D8DFE9";
-            double sDeg = sRaw + 2.4;
-            double eDeg = eRaw - 2.4;
-            string d = ArcStrokePath(cx, cy, rOuter, sDeg, eDeg);
-            sb.Append($"<path d=\"{d}\" fill=\"none\" stroke=\"{H(col)}\" stroke-width=\"8.5\" stroke-linecap=\"round\" opacity=\"{(active ? "0.95" : "0.55")}\"/>");
-            if (active)
+            double pct = pd?.DominantBlockPct ?? 0;
+            bool active = pd != null && pct >= 0.5;
+            string col = active ? pd!.DominantColor : "#CBD5E1";
+
+            double sDeg = sRaw + 2.0;
+            double eDeg = eRaw - 2.0;
+            double midDeg = (sDeg + eDeg) * 0.5;
+
+            // 半径按该时段最常行为平均占比映射，小占比保持清晰可见、大占比舒展外扩
+            double norm = active ? Math.Pow(Math.Clamp(pct / scaleCap, 0.0, 1.0), 0.65) : 0.08;
+            double rOut = rIn + 8.0 + norm * (rMax - rIn - 8.0);
+
+            // 方向渐变：模拟参考图由柔和冷灰过渡到高饱和分类色的光影质感
+            var (gx1, gy1) = Polar(cx, cy, (rIn + rOut) * 0.52, sDeg);
+            var (gx2, gy2) = Polar(cx, cy, (rIn + rOut) * 0.52, eDeg);
+            string op0 = active ? "0.28" : "0.18";
+            string op1 = active ? "0.72" : "0.25";
+            string op2 = active ? "0.95" : "0.32";
+            defs.Append(string.Create(CultureInfo.InvariantCulture,
+                $"<linearGradient id=\"rg{idx}\" gradientUnits=\"userSpaceOnUse\" x1=\"{gx1:0.0}\" y1=\"{gy1:0.0}\" x2=\"{gx2:0.0}\" y2=\"{gy2:0.0}\"><stop offset=\"0%\" stop-color=\"{H(col)}\" stop-opacity=\"{op0}\"/><stop offset=\"48%\" stop-color=\"{H(col)}\" stop-opacity=\"{op1}\"/><stop offset=\"100%\" stop-color=\"{H(col)}\" stop-opacity=\"{op2}\"/></linearGradient>"));
+
+            string pathD = SectorPath(cx, cy, rIn + 1.5, rOut, sDeg, eDeg);
+            body.Append($"<path d=\"{pathD}\" fill=\"url(#rg{idx})\" stroke=\"#F8FAFD\" stroke-width=\"1.4\"/>");
+
+            // 百分比与时段标签
+            int pctInt = (int)Math.Round(pct);
+            string pctTxt = active ? $"{pctInt}%" : "0%";
+            bool fitsInside = active && (rOut - rIn) >= 28 && (eDeg - sDeg) >= 38;
+
+            if (fitsInside)
             {
-                var (nx, ny) = Polar(cx, cy, rOuter, sDeg);
-                nodes.Add((nx, ny, col));
+                var (px, py) = Polar(cx, cy, rIn + (rOut - rIn) * 0.56, midDeg);
+                body.Append(string.Create(CultureInfo.InvariantCulture,
+                    $"<text x=\"{px:0.0}\" y=\"{py + 4:0.0}\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#181E29\">{pctTxt}</text>"));
+
+                var (lx, ly) = Polar(cx, cy, Math.Min(111, rOut + 12), midDeg);
+                body.Append(string.Create(CultureInfo.InvariantCulture,
+                    $"<text x=\"{lx:0.0}\" y=\"{ly + 3:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"#647084\">{shortLbl}</text>"));
+            }
+            else
+            {
+                var (px, py) = Polar(cx, cy, rOut + 16, midDeg);
+                body.Append(string.Create(CultureInfo.InvariantCulture,
+                    $"<text x=\"{px:0.0}\" y=\"{py - 1:0.0}\" text-anchor=\"middle\" font-size=\"10.5\" font-weight=\"700\" fill=\"{(active ? "#181E29" : "#94A3B8")}\">{pctTxt}</text>"));
+                body.Append(string.Create(CultureInfo.InvariantCulture,
+                    $"<text x=\"{px:0.0}\" y=\"{py + 9.5:0.0}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"500\" fill=\"#647084\">{shortLbl}</text>"));
             }
         }
-        foreach (var (nx, ny, col) in nodes)
-        {
-            sb.Append(string.Create(CultureInfo.InvariantCulture,
-                $"<circle cx=\"{nx:0.0}\" cy=\"{ny:0.0}\" r=\"3.2\" fill=\"#F8FAFD\" stroke=\"{H(col)}\" stroke-width=\"1.8\"/>"));
-        }
 
-        // 内环：日均使用占全天 24 小时比例
-        sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rInner}\" fill=\"none\" stroke=\"#E5E9F2\" stroke-width=\"6\"/>");
-        if (lifePct > 0.2)
-        {
-            double innerDeg = Math.Max(1.0, (lifePct / 100.0) * 360.0);
-            string id = ArcStrokePath(cx, cy, rInner, 0, innerDeg);
-            sb.Append($"<path d=\"{id}\" fill=\"none\" stroke=\"{paceCol}\" stroke-width=\"6\" stroke-linecap=\"round\"/>");
-            var (ex, ey) = Polar(cx, cy, rInner, innerDeg);
-            sb.Append(string.Create(CultureInfo.InvariantCulture,
-                $"<circle cx=\"{ex:0.0}\" cy=\"{ey:0.0}\" r=\"3.0\" fill=\"#F8FAFD\" stroke=\"{paceCol}\" stroke-width=\"1.8\"/>"));
-        }
+        defs.Append("</defs>");
 
-        // 中心大字读数
-        sb.Append($"<text x=\"{cx}\" y=\"{cy - 12}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#647084\">占全天时间</text>");
-        sb.Append($"<text x=\"{cx}\" y=\"{cy + 13}\" text-anchor=\"middle\" font-size=\"24\" font-weight=\"700\" fill=\"#181E29\">{Math.Round(lifePct)}<tspan font-size=\"12\" font-weight=\"500\" fill=\"#647084\" dx=\"1\">%</tspan></text>");
-        sb.Append($"<text x=\"{cx}\" y=\"{cy + 27}\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"600\" fill=\"{paceCol}\">日均 {FmtShort(b.DailyAvgMinutes)}</text>");
+        // 中心留白圆环核（呼应参考图锐利收口，居中显示占全天比例）
+        body.Append(string.Create(CultureInfo.InvariantCulture,
+            $"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rIn}\" fill=\"url(#roseHubGrad)\" stroke=\"#253042\" stroke-width=\"2.4\"/>"));
+        body.Append(string.Create(CultureInfo.InvariantCulture,
+            $"<text x=\"{cx}\" y=\"{cy - 6}\" text-anchor=\"middle\" font-size=\"8.5\" fill=\"#647084\">占全天</text>"));
+        body.Append(string.Create(CultureInfo.InvariantCulture,
+            $"<text x=\"{cx}\" y=\"{cy + 12}\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#181E29\">{Math.Round(lifePct)}<tspan font-size=\"9.5\" font-weight=\"500\" fill=\"#647084\">%</tspan></text>"));
 
-        sb.Append("</svg>");
-        return sb.ToString();
+        return $"<svg viewBox=\"0 0 264 244\" style=\"width:248px;height:auto;display:block\">{defs}{body}</svg>";
     }
 
     private static string BuildPrintChartSvg(DashboardReportDto rep, List<TagDef> tags)

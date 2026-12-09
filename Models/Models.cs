@@ -386,6 +386,12 @@ public sealed class PeriodRhythmDto
 
     [JsonPropertyName("dominant_color")]
     public string DominantColor { get; set; } = "";
+
+    [JsonPropertyName("dominant_minutes")]
+    public double DominantMinutes { get; set; }
+
+    [JsonPropertyName("dominant_block_pct")]
+    public double DominantBlockPct { get; set; }
 }
 
 public sealed class CategoryBriefDto
