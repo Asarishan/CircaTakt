@@ -6,16 +6,26 @@ using System.Text.RegularExpressions;
 
 namespace CircaTakt.Core;
 
+public enum McpWriteMode
+{
+    FollowConfig,
+    ForceReadOnly,
+    ForceAllowWrite
+}
+
 /// <summary>
 /// 内置 stdio MCP Server（通过 CircaTakt.exe --mcp 启动）。
 /// 绝不启动 GUI、不抢占单实例互斥锁、绝不暴露原始 JSONL 流水或本机绝对路径（除非显式请求分类目录拆分）；
-/// 对外提供 5 个只读状态/节律查询工具 + 2 个软件分类整理工具（仅操作可逆的 config.json 分类规则），供外部伴随 Agent 直连。
+/// 默认遵循 config.json 中的 mcp_allow_write（默认 false 即只读），写入需用户在设置中显式开启并走两步预览确认。
 /// </summary>
 public sealed class McpStdioServer
 {
     private const string ServerName = "circatakt";
     private const string ServerVersion = "0.4.0";
     private const string ProtocolVersion = "2024-11-05";
+    private const string ServerInstructions =
+        "CircaTakt exposes pre-aggregated, zero-window-title desktop rhythm context (process names & durations only; no window titles, URLs, keystrokes, or screenshots). " +
+        "By default, writes are disabled (read-only). Classification writes only touch reversible rules in config.json, require the user to enable 'mcp_allow_write' in Settings (or pass --mcp-allow-write), and enforce a two-step preview + confirm_token flow.";
 
     private static readonly JsonSerializerOptions McpJson = new()
     {
@@ -33,15 +43,22 @@ public sealed class McpStdioServer
     private readonly ConfigStore _store;
     private readonly ReportEngine _engine;
     private readonly ReportArchiveService _archive;
-    private readonly bool _readOnly;
+    private readonly McpWriteMode _writeMode;
 
-    public McpStdioServer(ConfigStore store, ReportEngine engine, ReportArchiveService archive, bool readOnly = false)
+    public McpStdioServer(ConfigStore store, ReportEngine engine, ReportArchiveService archive, McpWriteMode writeMode = McpWriteMode.FollowConfig)
     {
         _store = store;
         _engine = engine;
         _archive = archive;
-        _readOnly = readOnly;
+        _writeMode = writeMode;
     }
+
+    private bool IsWriteEnabled() => _writeMode switch
+    {
+        McpWriteMode.ForceReadOnly => false,
+        McpWriteMode.ForceAllowWrite => true,
+        _ => _store.Snapshot().McpAllowWrite
+    };
 
     public void Run()
     {
@@ -114,7 +131,8 @@ public sealed class McpStdioServer
                     {
                         ["name"] = ServerName,
                         ["version"] = ServerVersion
-                    }
+                    },
+                    ["instructions"] = ServerInstructions
                 }),
                 "ping" => Ok(idNode, new JsonObject()),
                 "tools/list" => Ok(idNode, new JsonObject { ["tools"] = BuildToolsList() }),
@@ -133,6 +151,22 @@ public sealed class McpStdioServer
         }
     }
 
+    private static JsonObject ReadOnlyAnnotations() => new()
+    {
+        ["readOnlyHint"] = true,
+        ["destructiveHint"] = false,
+        ["idempotentHint"] = true,
+        ["openWorldHint"] = false
+    };
+
+    private static JsonObject WriteRuleAnnotations() => new()
+    {
+        ["readOnlyHint"] = false,
+        ["destructiveHint"] = true,
+        ["idempotentHint"] = false,
+        ["openWorldHint"] = false
+    };
+
     private JsonArray BuildToolsList()
     {
         var tools = new JsonArray
@@ -141,6 +175,7 @@ public sealed class McpStdioServer
             {
                 ["name"] = "get_live_pulse",
                 ["description"] = "Ultra-lightweight (~120-200 tokens, ~280 chars) real-time desktop state pulse for companion agents and desktop pets: returns active/idle/stale status, current app & category (zero window titles/paths), current continuous streak, today's total time, 15-minute switch density, and late-night flag.",
+                ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -151,6 +186,7 @@ public sealed class McpStdioServer
             {
                 ["name"] = "get_rhythm_brief",
                 ["description"] = "Get a pre-aggregated, zero-window-title, zero-path personal time rhythm brief (~500-900 tokens in markdown) with active window, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
+                ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -184,6 +220,7 @@ public sealed class McpStdioServer
             {
                 ["name"] = "get_day_slices",
                 ["description"] = "Get 5-minute contiguous category timeline slices and summary stats for a calendar date (YYYY-MM-DD, defaults to today). Zero window titles. Prefer 'concise' or get_rhythm_brief to minimize token usage ('detailed' returns full JSON slices).",
+                ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -207,6 +244,7 @@ public sealed class McpStdioServer
             {
                 ["name"] = "get_app_breakdown",
                 ["description"] = "Get pre-aggregated top application usage (aligned with get_rhythm_brief totals, zero local paths) and companion background sessions for a time range, optionally filtered by category tag_id.",
+                ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -239,6 +277,7 @@ public sealed class McpStdioServer
             {
                 ["name"] = "get_rhythm_goals_gap",
                 ["description"] = "Compare actual personal rhythm metrics against the user's configured silent rhythm goals (focus target, entertainment soft cap, target bedtime).",
+                ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -256,6 +295,7 @@ public sealed class McpStdioServer
             {
                 ["name"] = "list_app_classification",
                 ["description"] = "List apps recorded by CircaTakt along with available category tags, existing path rules, and optional non-mandatory classification hints so a companion agent can help organize app categories.",
+                ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -287,12 +327,13 @@ public sealed class McpStdioServer
             }
         };
 
-        if (!_readOnly)
+        if (_writeMode != McpWriteMode.ForceReadOnly)
         {
             tools.Add(new JsonObject
             {
                 ["name"] = "apply_app_classification",
-                ["description"] = "Batch-update reversible app classification rules in config.json (manual_rules and optional path_rules). All historical reports recalculate automatically; raw activity logs are never modified. Confirm ambiguous apps with the user first.",
+                ["description"] = "Two-step preview & confirm batch update of reversible app classification rules in config.json (disabled by default until the user enables 'mcp_allow_write' in Settings or launches with --mcp-allow-write). First call without confirm_token returns a diff + confirm_token without writing; present the diff to the user and call again with confirm_token to apply.",
+                ["annotations"] = WriteRuleAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
                     ["type"] = "object",
@@ -334,6 +375,11 @@ public sealed class McpStdioServer
                         {
                             ["type"] = "boolean",
                             ["description"] = "If true, clears existing manual_rules before applying. Default false (merges safely)."
+                        },
+                        ["confirm_token"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "8-char token returned by the preview call. Omit on first call to preview diff; provide exact token after user confirmation to write config.json."
                         }
                     }
                 }
@@ -536,17 +582,23 @@ public sealed class McpStdioServer
             }
             case "apply_app_classification":
             {
-                if (_readOnly)
-                    return ToolResult(idNode, "This MCP server is running in read-only mode (--mcp-readonly); classification writes are disabled.", isError: true);
+                if (!IsWriteEnabled())
+                {
+                    string msg = _writeMode == McpWriteMode.ForceReadOnly
+                        ? "This MCP server is locked in read-only mode (--mcp-readonly); classification writes are disabled."
+                        : "Classification writes are disabled by default (read-only mode). Ask the user to turn on '允许 MCP 修改软件分类规则' in CircaTakt Settings (or launch with --mcp-allow-write), then retry.";
+                    return ToolResult(idNode, msg, isError: true);
+                }
 
                 if (args.TryGetPropertyValue("rules", out var rulesNode) && rulesNode != null && rulesNode is not JsonArray)
                     throw new InvalidParamsException("Invalid parameter 'rules': expected array.");
                 if (args.TryGetPropertyValue("path_rules", out var prNode) && prNode != null && prNode is not JsonArray)
                     throw new InvalidParamsException("Invalid parameter 'path_rules': expected array.");
                 _ = GetOptBool(args, "replace_existing", false);
+                var confirmToken = GetOptString(args, "confirm_token");
 
                 using var doc = JsonDocument.Parse(args.ToJsonString(McpJson));
-                var result = _archive.ApplyAgentClassification(doc.RootElement);
+                var result = _archive.ApplyAgentClassification(doc.RootElement, requireConfirm: true, confirmToken: confirmToken);
                 text = JsonSerializer.Serialize(result, McpJson);
                 break;
             }

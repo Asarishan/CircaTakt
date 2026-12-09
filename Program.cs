@@ -20,14 +20,18 @@ internal static class Program
         }
 
         bool isMcpReadOnly = args.Any(a => string.Equals(a, "--mcp-readonly", StringComparison.OrdinalIgnoreCase));
-        bool isMcp = isMcpReadOnly || args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase));
+        bool isMcpAllowWrite = args.Any(a => string.Equals(a, "--mcp-allow-write", StringComparison.OrdinalIgnoreCase));
+        bool isMcp = isMcpReadOnly || isMcpAllowWrite || args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase));
         if (isMcp)
         {
-            // stdio MCP 模式：不启 GUI、不抢单实例锁、免编译单文件直连外部 Agent（加 --mcp-readonly 可关闭写入工具）
+            // stdio MCP 模式：不启 GUI、不抢单实例锁；默认遵循设置中的 mcp_allow_write（默认 false 即只读）
+            var writeMode = isMcpReadOnly
+                ? McpWriteMode.ForceReadOnly
+                : (isMcpAllowWrite ? McpWriteMode.ForceAllowWrite : McpWriteMode.FollowConfig);
             var mcpStore = new ConfigStore();
             var mcpReports = new ReportEngine(mcpStore);
             var mcpArchive = new ReportArchiveService(mcpStore, mcpReports);
-            new McpStdioServer(mcpStore, mcpReports, mcpArchive, readOnly: isMcpReadOnly).Run();
+            new McpStdioServer(mcpStore, mcpReports, mcpArchive, writeMode).Run();
             return;
         }
 

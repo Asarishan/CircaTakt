@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -827,7 +828,7 @@ public sealed class ReportArchiveService
         return result;
     }
 
-    public object ApplyAgentClassification(JsonElement body)
+    public object ApplyAgentClassification(JsonElement body, bool requireConfirm = false, string? confirmToken = null)
     {
         var cfgSnap = _store.Snapshot();
         var validTagsById = cfgSnap.Tags.ToDictionary(t => t.Id, t => t.Id, StringComparer.OrdinalIgnoreCase);
@@ -849,97 +850,232 @@ public sealed class ReportArchiveService
             return null;
         }
 
-        var updatedRules = new List<object>();
-        var updatedPathRules = new List<object>();
+        // 1. 先纯内存解析规范化变更与 Diff，不触碰磁盘
+        var parsedRules = new List<(string Proc, string TagId)>();
+        var parsedPathRules = new List<(string ProcContains, string PathContains, string Alias, string TagId)>();
         var skipped = new List<object>();
 
+        if (body.TryGetProperty("rules", out var rulesEl) && rulesEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in rulesEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string proc = item.TryGetProperty("process", out var pEl) && pEl.ValueKind == JsonValueKind.String
+                    ? pEl.GetString()!.Trim().ToLowerInvariant()
+                    : "";
+                string? rawTag = item.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                    ? tEl.GetString()
+                    : (item.TryGetProperty("tag", out var t2El) && t2El.ValueKind == JsonValueKind.String ? t2El.GetString() : null);
+
+                if (string.IsNullOrEmpty(proc))
+                {
+                    skipped.Add(new { process = proc, reason = "empty process name" });
+                    continue;
+                }
+                var resolved = ResolveTagId(rawTag);
+                if (resolved == null)
+                {
+                    skipped.Add(new { process = proc, tag_id = rawTag, reason = "unknown tag_id" });
+                    continue;
+                }
+                parsedRules.Add((proc, resolved));
+            }
+        }
+
+        if (body.TryGetProperty("path_rules", out var prEl) && prEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in prEl.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string procContains = item.TryGetProperty("process_contains", out var pcEl) && pcEl.ValueKind == JsonValueKind.String
+                    ? pcEl.GetString()!.Trim() : "";
+                string pathContains = item.TryGetProperty("path_contains", out var paEl) && paEl.ValueKind == JsonValueKind.String
+                    ? paEl.GetString()!.Trim() : "";
+                string alias = item.TryGetProperty("alias", out var alEl) && alEl.ValueKind == JsonValueKind.String
+                    ? alEl.GetString()!.Trim() : "";
+                string? rawTag = item.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                    ? tEl.GetString() : null;
+
+                var resolved = ResolveTagId(rawTag);
+                if (string.IsNullOrEmpty(procContains) || resolved == null || resolved == "__auto__")
+                {
+                    skipped.Add(new { process_contains = procContains, path_contains = pathContains, reason = "invalid path rule" });
+                    continue;
+                }
+                parsedPathRules.Add((procContains, pathContains, alias, resolved));
+            }
+        }
+
+        // 模拟应用到当前快照以构建清晰 Diff
+        var simRules = new Dictionary<string, string>(cfgSnap.ManualRules, StringComparer.OrdinalIgnoreCase);
+        if (replaceExisting) simRules.Clear();
+        foreach (var (proc, resolved) in parsedRules)
+        {
+            if (resolved == "__auto__") simRules.Remove(proc);
+            else simRules[proc] = resolved;
+        }
+
+        var added = new List<object>();
+        var changed = new List<object>();
+        var removed = new List<object>();
+        int unchanged = 0;
+
+        foreach (var kv in simRules.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!cfgSnap.ManualRules.TryGetValue(kv.Key, out var oldTag))
+                added.Add(new { process = kv.Key, tag_id = kv.Value });
+            else if (!string.Equals(oldTag, kv.Value, StringComparison.OrdinalIgnoreCase))
+                changed.Add(new { process = kv.Key, from = oldTag, to = kv.Value });
+        }
+        foreach (var kv in cfgSnap.ManualRules.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!simRules.ContainsKey(kv.Key))
+                removed.Add(new { process = kv.Key, from = kv.Value });
+        }
+        foreach (var (proc, resolved) in parsedRules)
+        {
+            bool existed = cfgSnap.ManualRules.TryGetValue(proc, out var oldTag);
+            if ((resolved == "__auto__" && !existed) || (existed && string.Equals(oldTag, resolved, StringComparison.OrdinalIgnoreCase)))
+                unchanged++;
+        }
+
+        var pathDiff = new List<object>();
+        foreach (var (pc, pa, al, tag) in parsedPathRules)
+        {
+            var existing = cfgSnap.PathRules.FirstOrDefault(r =>
+                string.Equals(r.ProcessContains, pc, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(r.PathContains, pa, StringComparison.OrdinalIgnoreCase));
+            pathDiff.Add(new
+            {
+                action = existing != null ? "update" : "add",
+                process_contains = pc,
+                alias = string.IsNullOrEmpty(al) ? existing?.Alias ?? "" : al,
+                tag_id = tag
+            });
+        }
+
+        // 计算确定性 8 位 SHA256 confirm_token（仅与本次待落地的规范化变更绑定）
+        var canonical = JsonSerializer.Serialize(new
+        {
+            replace_existing = replaceExisting,
+            rules = parsedRules.Select(r => new { r.Proc, r.TagId }).OrderBy(r => r.Proc, StringComparer.OrdinalIgnoreCase).ToList(),
+            path_rules = parsedPathRules.Select(p => new { p.ProcContains, p.PathContains, p.Alias, p.TagId })
+                .OrderBy(p => p.ProcContains, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.PathContains, StringComparer.OrdinalIgnoreCase)
+                .ToList()
+        }, JsonLine);
+        string expectedToken = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))[..8].ToLowerInvariant();
+
+        int effectiveChangeCount = added.Count + changed.Count + removed.Count + pathDiff.Count;
+        if (requireConfirm)
+        {
+            if (effectiveChangeCount == 0)
+            {
+                return new
+                {
+                    ok = true,
+                    applied = false,
+                    requires_confirmation = false,
+                    message = "No effective changes to apply.",
+                    unchanged,
+                    skipped
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(confirmToken)
+                || !string.Equals(confirmToken.Trim(), expectedToken, StringComparison.OrdinalIgnoreCase))
+            {
+                return new
+                {
+                    ok = true,
+                    applied = false,
+                    requires_confirmation = true,
+                    confirm_token = expectedToken,
+                    summary = $"预览变更：新增 {added.Count} 条、修改 {changed.Count} 条、移除 {removed.Count} 条手动规则，路径规则 {pathDiff.Count} 条（{(replaceExisting ? "将清空旧手动规则" : "安全合并")}）。请向用户展示以上变更并获得同意后，携带 confirm_token=\"{expectedToken}\" 与相同参数再次调用本工具以落地。",
+                    diff = new
+                    {
+                        replace_existing = replaceExisting,
+                        added,
+                        changed,
+                        removed,
+                        path_rules = pathDiff
+                    },
+                    unchanged,
+                    skipped
+                };
+            }
+        }
+
+        // 2. 确认通过（或非两步通道），原子写入 config.json
+        var updatedRules = new List<object>();
+        var updatedPathRules = new List<object>();
         _store.Update(cfg =>
         {
             if (replaceExisting) cfg.ManualRules.Clear();
 
-            if (body.TryGetProperty("rules", out var rulesEl) && rulesEl.ValueKind == JsonValueKind.Array)
+            foreach (var (proc, resolved) in parsedRules)
             {
-                foreach (var item in rulesEl.EnumerateArray())
-                {
-                    if (item.ValueKind != JsonValueKind.Object) continue;
-                    string proc = item.TryGetProperty("process", out var pEl) && pEl.ValueKind == JsonValueKind.String
-                        ? pEl.GetString()!.Trim().ToLowerInvariant()
-                        : "";
-                    string? rawTag = item.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
-                        ? tEl.GetString()
-                        : (item.TryGetProperty("tag", out var t2El) && t2El.ValueKind == JsonValueKind.String ? t2El.GetString() : null);
-
-                    if (string.IsNullOrEmpty(proc))
-                    {
-                        skipped.Add(new { process = proc, reason = "empty process name" });
-                        continue;
-                    }
-                    var resolved = ResolveTagId(rawTag);
-                    if (resolved == null)
-                    {
-                        skipped.Add(new { process = proc, tag_id = rawTag, reason = "unknown tag_id" });
-                        continue;
-                    }
-
-                    if (resolved == "__auto__")
-                        cfg.ManualRules.Remove(proc);
-                    else
-                        cfg.ManualRules[proc] = resolved;
-
-                    updatedRules.Add(new { process = proc, tag_id = resolved });
-                }
+                if (resolved == "__auto__")
+                    cfg.ManualRules.Remove(proc);
+                else
+                    cfg.ManualRules[proc] = resolved;
+                updatedRules.Add(new { process = proc, tag_id = resolved });
             }
 
-            if (body.TryGetProperty("path_rules", out var prEl) && prEl.ValueKind == JsonValueKind.Array)
+            foreach (var (procContains, pathContains, alias, resolved) in parsedPathRules)
             {
-                foreach (var item in prEl.EnumerateArray())
+                var existing = cfg.PathRules.FirstOrDefault(r =>
+                    string.Equals(r.ProcessContains, procContains, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.PathContains, pathContains, StringComparison.OrdinalIgnoreCase));
+
+                if (existing != null)
                 {
-                    if (item.ValueKind != JsonValueKind.Object) continue;
-                    string procContains = item.TryGetProperty("process_contains", out var pcEl) && pcEl.ValueKind == JsonValueKind.String
-                        ? pcEl.GetString()!.Trim() : "";
-                    string pathContains = item.TryGetProperty("path_contains", out var paEl) && paEl.ValueKind == JsonValueKind.String
-                        ? paEl.GetString()!.Trim() : "";
-                    string alias = item.TryGetProperty("alias", out var alEl) && alEl.ValueKind == JsonValueKind.String
-                        ? alEl.GetString()!.Trim() : "";
-                    string? rawTag = item.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
-                        ? tEl.GetString() : null;
-
-                    var resolved = ResolveTagId(rawTag);
-                    if (string.IsNullOrEmpty(procContains) || resolved == null || resolved == "__auto__")
-                    {
-                        skipped.Add(new { process_contains = procContains, path_contains = pathContains, reason = "invalid path rule" });
-                        continue;
-                    }
-
-                    var existing = cfg.PathRules.FirstOrDefault(r =>
-                        string.Equals(r.ProcessContains, procContains, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(r.PathContains, pathContains, StringComparison.OrdinalIgnoreCase));
-
-                    if (existing != null)
-                    {
-                        existing.TagId = resolved;
-                        if (!string.IsNullOrEmpty(alias)) existing.Alias = alias;
-                    }
-                    else
-                    {
-                        cfg.PathRules.Add(new PathRule
-                        {
-                            Id = Guid.NewGuid().ToString("N")[..8],
-                            ProcessContains = procContains,
-                            PathContains = pathContains,
-                            TagId = resolved,
-                            Alias = alias
-                        });
-                    }
-                    updatedPathRules.Add(new { process_contains = procContains, path_contains = pathContains, alias, tag_id = resolved });
+                    existing.TagId = resolved;
+                    if (!string.IsNullOrEmpty(alias)) existing.Alias = alias;
                 }
+                else
+                {
+                    cfg.PathRules.Add(new PathRule
+                    {
+                        Id = Guid.NewGuid().ToString("N")[..8],
+                        ProcessContains = procContains,
+                        PathContains = pathContains,
+                        TagId = resolved,
+                        Alias = alias
+                    });
+                }
+                updatedPathRules.Add(new { process_contains = procContains, alias, tag_id = resolved });
             }
         });
+
+        // 3. 记录本地轻量审计日志（data/mcp_audit.jsonl），便于事后追溯
+        if (requireConfirm)
+        {
+            try
+            {
+                var auditLine = JsonSerializer.Serialize(new
+                {
+                    at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                    action = "apply_app_classification",
+                    confirm_token = expectedToken,
+                    replace_existing = replaceExisting,
+                    added = added.Count,
+                    changed = changed.Count,
+                    removed = removed.Count,
+                    path_rules = pathDiff.Count,
+                    processes = parsedRules.Select(r => r.Proc).Distinct(StringComparer.OrdinalIgnoreCase).Take(30).ToList()
+                }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                File.AppendAllText(Path.Combine(_store.DataDir, "mcp_audit.jsonl"), auditLine + Environment.NewLine, new UTF8Encoding(false));
+            }
+            catch { }
+        }
 
         var finalCfg = _store.Snapshot();
         return new
         {
             ok = true,
+            applied = true,
+            confirm_token = expectedToken,
             updated_rules = updatedRules,
             updated_path_rules = updatedPathRules,
             skipped,

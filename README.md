@@ -85,11 +85,14 @@
 }
 ```
 
-> 如果只想给伴随 Agent 或第三方客户端开**纯只读权限**，把 `args` 改成 `["--mcp-readonly"]` 即可（不会注册写入工具 `apply_app_classification`）。
->
-> **隐私边界说明**：MCP 接口默认不返回窗口标题、URL 和本机绝对路径，但它约束的是**纯协议接入的 Agent**；如果你接的是本身自带本机全盘读写权限的编码 Agent，实际文件读取边界取决于宿主工具的权限授权。
+> **默认只读与服务层护栏**：
+> - `CircaTakt.exe --mcp` **默认处于只读模式**，不会写入任何本地配置；
+> - 如需让伴随 Agent 帮整理分类，在软件「设置 → AI / MCP 接入」里打开**允许 MCP 修改软件分类规则**即可热生效（无需重启 Agent；命令行也支持 `--mcp-allow-write` 显式放开或 `--mcp-readonly` 强制锁死）；
+> - 协议层已内置 `initialize.instructions` 边界说明与全工具标准 `annotations`（只读工具标 `readOnlyHint: true`，写入工具标 `destructiveHint: true`）；
+> - 即使开启写入，`apply_app_classification` 仍强制走**两步确认**：首次调用只返回变更 Diff 与 8 位 `confirm_token`（不写盘），确认后携 `confirm_token` 再次调用才原子落盘，并追加记录到本地 `data/mcp_audit.jsonl`。
+> - **权限边界说明**：MCP 约束的是**纯协议接入的 Agent**；如果你接的是本身自带本机全盘读写权限的编码 Agent，实际文件读取边界取决于宿主工具的权限授权。
 
-提供的 7 个工具（`--mcp-readonly` 下仅开放前 6 个）：
+提供的 7 个工具（`--mcp-readonly` 下不注册写入工具；默认 `--mcp` 下写入工具被拦截直到在设置中开启）：
 
 | 工具名 | 权限 | 说明与典型体量 |
 | :--- | :--- | :--- |
@@ -99,7 +102,7 @@
 | `get_app_breakdown` | 只读 | 按分类查看应用耗时排行与后台伴随会话（与简报口径对齐，不含路径） |
 | `get_rhythm_goals_gap` | 只读 | 读取设定的个人目标基线与每日一句话备注（~310 字符） |
 | `list_app_classification` | 只读 | 查看软件列表与当前分类状态（默认隐藏本机路径） |
-| `apply_app_classification` | 仅改规则 | 批量修改 `config.json` 里的分类和路径规则（不碰原始日志，界面自动生效） |
+| `apply_app_classification` | 显式开启 + 两步确认 | 先返回 Diff 与 `confirm_token`，确认后才批量写入 `config.json` 规则（不碰原始日志，写入记录在 `data/mcp_audit.jsonl`） |
 
 ### 统计口径说明（给人与 Agent 对齐）
 

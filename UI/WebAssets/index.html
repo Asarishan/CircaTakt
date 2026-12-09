@@ -1976,6 +1976,17 @@
           </div>
         </div>
 
+        <div class="set-group-title">AI / MCP 接入</div>
+        <div class="set-card">
+          <div class="set-row">
+            <div>
+              <div class="set-name">允许 MCP 修改软件分类规则</div>
+              <div class="set-hint">默认仅只读；开启后允许已接入的 Agent 经两步预览确认后修改 config.json，绝不改动原始日志</div>
+            </div>
+            <label class="switch"><input id="set-mcp-write" type="checkbox" /><span class="switch-track"></span></label>
+          </div>
+        </div>
+
         <div class="set-group-title">数据存储</div>
         <div class="set-card">
           <div class="set-row">
@@ -2084,7 +2095,7 @@
       <button class="icon-btn" onclick="closeModals()">✕</button>
     </div>
     <div class="caption" style="margin-bottom:12px">
-      CircaTakt 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 5 个只读感知/复盘工具（<code>get_live_pulse</code> / <code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>，仅修改可逆规则）。写入 Codex、Claude Code、Cursor 或 Antigravity 配置即可直连：
+      CircaTakt 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 5 个只读感知/复盘工具（<code>get_live_pulse</code> / <code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>）。<b>默认仅只读</b>，如需让 Agent 帮改分类请在「设置 → AI / MCP 接入」中手动开启（且写入需两步预览确认）。写入 Codex、Claude Code、Cursor、DeepSeek Harness 或 Antigravity 配置即可直连：
     </div>
     <div id="mcp-json-box" class="code-box"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px">
@@ -4812,6 +4823,7 @@
     $('set-presets').checked = !!c.use_builtin_presets;
     $('set-override-mode').value = c.parallel_override_mode || (c.browser_context_override ? 'browser' : 'off');
     $('set-lifecycle').checked = !!c.enable_lifecycle_monitor;
+    $('set-mcp-write').checked = !!c.mcp_allow_write;
     $('lifecycle-panel').style.display = c.enable_lifecycle_monitor ? 'block' : 'none';
     $('set-update-repo').value = c.update_repo || '';
     $('about-ver').textContent = 'v' + (state.status?.version || '0.3.0');
@@ -5417,6 +5429,7 @@
   $('set-presets').onchange = e => savePatch({ use_builtin_presets: e.target.checked });
   $('set-override-mode').onchange = e => savePatch({ parallel_override_mode: e.target.value });
   $('set-lifecycle').onchange = e => savePatch({ enable_lifecycle_monitor: e.target.checked }, e.target.checked ? '已开启后台程序开关监控' : '已关闭后台程序开关监控');
+  $('set-mcp-write').onchange = e => savePatch({ mcp_allow_write: e.target.checked }, e.target.checked ? '已允许 MCP 修改分类规则（仍需两步确认）' : '已切换回 MCP 默认只读模式');
   $('lc-running-pick').onchange = e => {
     if (!e.target.value) return;
     $('lc-proc').value = e.target.value;

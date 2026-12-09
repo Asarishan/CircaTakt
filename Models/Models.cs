@@ -132,6 +132,12 @@ public sealed class AppConfig
     [JsonPropertyName("enable_lifecycle_monitor")]
     public bool EnableLifecycleMonitor { get; set; } = false;
 
+    /// <summary>
+    /// 是否允许通过 MCP 写入软件分类规则（默认 false，即 MCP 默认只读；开启后仍需两步确认）。
+    /// </summary>
+    [JsonPropertyName("mcp_allow_write")]
+    public bool McpAllowWrite { get; set; } = false;
+
     [JsonPropertyName("lifecycle_apps")]
     public List<LifecycleWatchRule> LifecycleApps { get; set; } = new();
 

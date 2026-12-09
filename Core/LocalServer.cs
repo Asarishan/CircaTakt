@@ -358,6 +358,7 @@ public sealed class LocalServer : IDisposable
                     if (patch.TryGetProperty("close_to_tray", out var v8)) cfg.CloseToTray = v8.GetBoolean();
                     if (patch.TryGetProperty("ambient_clock_bg", out var v11)) cfg.AmbientClockBg = v11.GetBoolean();
                     if (patch.TryGetProperty("enable_lifecycle_monitor", out var v9)) cfg.EnableLifecycleMonitor = v9.GetBoolean();
+                    if (patch.TryGetProperty("mcp_allow_write", out var v12)) cfg.McpAllowWrite = v12.GetBoolean();
                     if (patch.TryGetProperty("update_repo", out var v10) && v10.ValueKind == JsonValueKind.String) cfg.UpdateRepo = v10.GetString()?.Trim() ?? "";
                     if (patch.TryGetProperty("theme", out var v7))
                     {
