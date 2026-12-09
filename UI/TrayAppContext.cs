@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using CircaTakt.Core;
 
@@ -122,6 +124,9 @@ public sealed class TrayAppContext : ApplicationContext
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSize(IntPtr proc, nint min, nint max);
+
     private readonly ConfigStore _store;
     private readonly ActivityTracker _tracker;
     private readonly LocalServer _server;
@@ -214,7 +219,7 @@ public sealed class TrayAppContext : ApplicationContext
                 if (ReferenceEquals(_mainWindow, win))
                     _mainWindow = null;
                 win.Dispose();
-                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+                TrimTrayMemoryAsync();
             };
             _mainWindow = win;
         }
@@ -318,6 +323,23 @@ public sealed class TrayAppContext : ApplicationContext
             });
         }
         catch { }
+    }
+
+    private static void TrimTrayMemoryAsync()
+    {
+        Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(600);
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, -1, -1);
+            }
+            catch { }
+        });
     }
 
     private void ExitApp()

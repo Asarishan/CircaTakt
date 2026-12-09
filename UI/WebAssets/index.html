@@ -2079,7 +2079,7 @@
       <button class="icon-btn" onclick="closeModals()">✕</button>
     </div>
     <div class="caption" style="margin-bottom:12px">
-      CircaTakt 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 4 个只读复盘工具（<code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>，仅修改可逆规则）。写入 Claude Code、Cursor 或 Antigravity 配置即可直连：
+      CircaTakt 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 5 个只读感知/复盘工具（<code>get_live_pulse</code> / <code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>，仅修改可逆规则）。写入 Codex、Claude Code、Cursor 或 Antigravity 配置即可直连：
     </div>
     <div id="mcp-json-box" class="code-box"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px">
@@ -3114,10 +3114,13 @@
     };
   })();
 
+  let winFocused = true;
+  let lastLiveRefreshTs = Date.now();
+
   function syncAmbientClockBg() {
     const enabled = state.config?.ambient_clock_bg !== false;
     $('main-col')?.classList.toggle('ambient-on', enabled);
-    if (!enabled || document.hidden) {
+    if (!enabled || document.hidden || !winFocused) {
       ambientEngine.stop();
       return;
     }
@@ -3127,6 +3130,25 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) ambientEngine.stop();
     else syncAmbientClockBg();
+  });
+  window.addEventListener('blur', () => {
+    winFocused = false;
+    ambientEngine.stop();
+  });
+  window.addEventListener('focus', async () => {
+    winFocused = true;
+    syncAmbientClockBg();
+    if (Date.now() - lastLiveRefreshTs > 20000) {
+      lastLiveRefreshTs = Date.now();
+      try {
+        state.status = await api('/api/status');
+        renderChrome();
+        if (state.tab === 'overview' && state.range === 'today' && state.report) {
+          state.report = await api('/api/report?range=today');
+          renderOverview();
+        }
+      } catch {}
+    }
   });
 
   function renderBgSessionStrip(days, activeDay) {
@@ -5086,9 +5108,16 @@
     if (isOpen && reader) {
       const cur = state.reports.find(r => r.id === state.activeReportId);
       $('rp-reader-title').textContent = cur ? cur.title : state.activeReportId;
-      const frame = $('rp-pdf-frame');
+      let frame = $('rp-pdf-frame');
+      if (!frame) {
+        frame = document.createElement('iframe');
+        frame.id = 'rp-pdf-frame';
+        frame.className = 'rp-pdf-frame';
+        frame.title = '报告 PDF 预览';
+        reader.appendChild(frame);
+      }
       const targetSrc = `/api/reports/${encodeURIComponent(state.activeReportId)}/pdf#toolbar=0&navpanes=0&scrollbar=0&view=Fit`;
-      if (frame && frame.dataset.loadedId !== state.activeReportId) {
+      if (frame.dataset.loadedId !== state.activeReportId) {
         frame.dataset.loadedId = state.activeReportId;
         frame.src = targetSrc;
       }
@@ -5101,7 +5130,7 @@
       }
     } else if (reader) {
       const frame = $('rp-pdf-frame');
-      if (frame) { frame.dataset.loadedId = ''; frame.src = 'about:blank'; }
+      if (frame) { frame.src = 'about:blank'; frame.remove(); }
     }
   }
 
@@ -5452,6 +5481,8 @@
     }
   });
   setInterval(async () => {
+    if (document.hidden || !winFocused) return;
+    lastLiveRefreshTs = Date.now();
     try {
       state.status = await api('/api/status');
       renderChrome();

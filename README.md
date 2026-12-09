@@ -1,70 +1,77 @@
 <p align="left">
-  <img src="Assets/circatakt-icon.svg" width="56" height="56" alt="CircaTakt" />
+  <img src="Assets/circatakt-icon.svg" width="52" height="52" alt="CircaTakt" />
 </p>
 
 # CircaTakt
 
-Windows 下的纯本地桌面时间记录与个人节律复盘工具。
+一个跑在PC端上的轻量本地时间记录工具，顺手给 Agent 提供低消耗的桌面上下文记录。
 
-只记录进程名与停留时长，**不采集窗口标题、URL、截屏或按键**；内置免编译 `stdio` MCP 服务与单页总结报告，方便直接接入你正在使用的 AI Agent（Claude Code / Cursor / Antigravity 等）做个人作息复盘，而无需事后脱敏。
+只记录进程名、路径和停留时长，**不读窗口标题、URL、截屏或按键**；自带免编译的 `stdio` MCP 接口和单页总结报告，可以直接挂到 Codex、Antigravity、deepseekharness 等 harness 上让 Agent 做复盘，不用担心具体隐私喂到云端。
 
-> **使用边界**：CircaTakt 仅用于个人自我复盘，不做员工考勤监控、无隐蔽进程、无后台静默联网。
-
----
+> 仅用于个人复盘和使用，通常情况下默认不联网。
 
 ## 为什么做这个工具
 
-<!-- 这里留给你用自己的话写 2-3 句真实动机：比如为什么不想用全量录屏（占内存、隐私顾虑），也不想每天手动维护复杂正则，只想安安静静看清自己每天的时间轮廓、顺便交给自己的 Agent 复盘。 -->
-
----
+大量成块时间坐在电脑前，但切屏又多又杂，自己干了什么也没记忆，普通番茄钟软件又没有自控力每次都去填写用时和目的，因此做了这个。然后发现基于事件的记录喂给养的 Agent 可以省下一部分token，增强她们的注意力，似乎也不是那么鸡肋。
 
 ## 界面预览
+
+**多日 24 小时热力图与分类趋势**
+
+![近 7 天总览](docs/screenshots/week-overview.png)
+
+<details>
+<summary>展开查看更多预览（今日 24 小时表盘 & 深色单页总结报告）</summary>
+
+<br />
 
 **今日 24 小时表盘与磨砂粒子背景**
 
 ![今日 24 小时表盘](docs/screenshots/today-dial.png)
 
-**多日 24 小时热力分布、分类趋势与全天占比双环**
-
-![近 7 天总览](docs/screenshots/week-overview.png)
-
-**单页 A4 周期总结报告（跟随深/浅色主题，含极坐标玫瑰时段图）**
+**单页 A4 周期总结报告（跟随深/浅色主题，含极坐标时段图）**
 
 <p align="center">
-  <img src="docs/screenshots/report-dark.png" width="680" alt="单页周期总结报告" />
+  <img src="docs/screenshots/report-dark.png" width="640" alt="单页周期总结报告" />
 </p>
 
----
+</details>
 
-## 它具体做什么 / 不做什么
+## 采集方式与主要特点
 
-### 隐私边界（可直接审计）
-
-采集层全部集中在 [Core/Win32Interop.cs](Core/Win32Interop.cs)，只调用以下 6 个只读接口，从未引入 `GetWindowText`、键盘钩子或任何屏幕读取 API：
+所有采集代码都在 [Core/Win32Interop.cs](Core/Win32Interop.cs) 里，调用了 6 个只读接口，没有包括窗口标题，键盘输入读取和截屏：
 
 | 接口 | 用途 |
 | :--- | :--- |
-| `GetForegroundWindow` | 获取当前前台窗口句柄 |
-| `EnumWindows` | 枚举同屏可见窗口，用于并行上下文归属判断 |
-| `GetWindowTextLength` | 仅检查标题长度以跳过无标题系统幽灵窗体，不读取任何字符 |
-| `QueryFullProcessImageName` | 获取进程名与可执行路径（支持按安装目录拆分同名程序） |
-| `GetLastInputInfo` | 判断是否离开电脑（空闲挂机不计入使用时长） |
-| `Process.GetProcesses` | 可选的后台伴随程序开关监控（如番茄钟/白噪音，默认关闭） |
+| `GetForegroundWindow` | 获取当前前台窗口 |
+| `EnumWindows` | 获取同屏可见窗口，用来判断浏览器当前的归属场景 |
+| `GetWindowTextLength` | 只判断窗口有没有标题（用来过滤系统空窗体），不读取任何文字 |
+| `QueryFullProcessImageName` | 获取进程名和完整路径（支持按目录拆分同名 `.exe`） |
+| `GetLastInputInfo` | 判断是否离开电脑，空闲挂机不计入时长 |
+| `Process.GetProcesses` | 可选的后台伴随程序监控（如番茄钟、白噪音软件，默认关闭） |
 
-### 核心机制
+几个主要设计：
 
-- **并行可见窗口上下文裁决**：不依赖浏览器扩展。打开浏览器查资料时，若同屏还开着代码编辑器等已分类软件，自动按优先级归入对应分类；
-- **事件溯源日志与实时重算**：底层仅追加不可变的按日 `data/logs/activity_YYYY-MM-DD.jsonl`（跨午夜 `00:00` 自动切分），不把分类写死在日志里；修改分类或路径规则后，所有历史图表即时重算；
-- **关闭窗口即释放前端渲染进程**：主界面使用原生无边框 Win11 窗体承载系统自带 Edge WebView2，关闭窗口收进托盘时主动销毁 WebView2 进程，仅留轻量托盘后台采样；
-- **「报告堆」双格式交付**：点击「总结」自动为该周期生成独立文件夹（`data/reports/<id>/`）：
-  - `report.pdf`：跟随当前深/浅色主题的离屏矢量排版单页 A4 报告（含每日柱状分布、极坐标玫瑰时段图与常用 Top 5），软件内无工具栏直接整页阅览；
-  - `brief.md` & `meta.json`：500–900 Tokens 零窗口标题摘要（同步更新 `data/reports/latest.md` 供本地脚本直读）。
+- **不用浏览器插件也能区分大部分浏览器时间**：开着浏览器查资料时，如果同屏还开着工作学习用的软件或游戏，会按优先级归到对应分类。
+- **原始日志与分类解耦**：每天的原始记录只追加到 `data/logs/activity_YYYY-MM-DD.jsonl`（到零点自动切换新的一天），标签原始保留。随时改分类或路径规则，历史记录的图表可重新计算。
+- **关窗就释放前端进程**：主界面用无边框 Win11 窗体套系统自带的 Edge WebView2；失焦自动暂停粒子画布，最小化挂起渲染进程，关掉窗口收进托盘后直接销毁全部 WebView2 子进程并回收工作集内存，后台只留轻量托盘采样。
+- **「报告堆」总结导出**：点「总结」会在 `data/reports/<id>/` 生成一份周期归档：
+  - `report.pdf`：跟随当前深/浅色主题的单页 A4 总结（含每日柱状图、极坐标时段图和常用软件 Top 5），软件内可以直接翻看；
+  - `brief.md` 与 `meta.json`：约 500–900 Tokens 的零标题文本摘要，同时覆盖更新 `data/reports/latest.md`，方便本地脚本直接读取。
 
----
+## 接入 AI Agent（内置 `stdio` MCP）
 
-## 接入外部 Agent（内置 `stdio` MCP）
+`CircaTakt.exe` 本身就内置了 `stdio` MCP 服务端，不用另外编译。以 `--mcp` 启动时不会弹窗口、不抢托盘单实例锁，也不会把原始 JSONL 记录直接丢给模型。
 
-单文件 `CircaTakt.exe` 直接内置 `stdio` MCP 服务端——无需额外编译，运行时不启动 GUI、不抢托盘单实例锁、不暴露原始 JSONL 流水。将下面 3 行加入 Claude Code / Cursor / Claude Desktop / Antigravity 的 MCP 配置即可：
+### 为什么适合长期陪伴型 Agent / 桌宠
+
+相比让 Agent 靠高频截屏来猜用户正在做什么，基于事件流预聚合的桌面节律上下文更适合作为长期陪伴型 Agent 的**低功耗感知层**：
+
+- **极低 Token 消耗**：单张 1080p/2K 屏幕截图往往要吃 1,000–2,500 Tokens，而且单帧图像缺少时间厚度；而调一次 `get_live_pulse` 不到 120 Tokens，调一次 `get_rhythm_brief` 只有 500–900 Tokens，纯文本易命中缓存，直接携带「已连续专注多久」「近期切窗频率」「连续几天熬夜」等时间维度信息。
+- **两级注意力，更快聚焦**：日常状态判断（用户正深度沉浸勿扰、刚切出来透气可搭话、连续工作偏久该提醒喝水/睡觉）在纯文本脉搏层就能完成，无需轮询截屏；只有真正需要看屏幕具体内容时再按需触发视觉工具，减少无关视觉干扰。
+- **免手动维护分类规则**：通过 `list_app_classification` 与 `apply_app_classification`，熟悉用户习惯的长期伴随 Agent 可以代为整理未分类软件或按路径拆分多场景程序，改完后运行中的界面自动重算生效。
+
+把下面这段加到 Agent harness 的 MCP 配置里即可：
 
 ```json
 {
@@ -77,46 +84,43 @@ Windows 下的纯本地桌面时间记录与个人节律复盘工具。
 }
 ```
 
-提供的 6 个工具：
+提供的 7 个工具：
 
 | 工具名 | 权限 | 说明 |
 | :--- | :--- | :--- |
-| `get_rhythm_brief` | 只读 | 获取高压缩零标题周期简报（含已完成日均值、熬夜天数、五时段分布、专注块、切窗数） |
-| `get_day_slices` | 只读 | 获取指定日期 5 分钟级分类时间切片 |
-| `get_app_breakdown` | 只读 | 获取按分类过滤的应用排行与后台伴随会话 |
-| `get_rhythm_goals_gap` | 只读 | 对照静默设定的个人基线与每日一句话备注 |
-| `list_app_classification` | 只读 | 读取未分类/全部软件列表与非强制分类提示（默认不暴露本机路径） |
-| `apply_app_classification` | 仅改规则 | 批量写入可逆的 `config.json` 分类与路径规则（不碰原始日志，运行中界面自动热生效） |
+| `get_live_pulse` | 只读 | 获取不足 120 Tokens 的实时桌面脉搏（活跃/空闲状态、当前应用与分类、当前连续专注时长、今日总时长、近 15 分钟切窗次数、是否深夜） |
+| `get_rhythm_brief` | 只读 | 获取压缩后的周期摘要（日均时长、熬夜天数、各时段分布、最长专注块、切窗次数） |
+| `get_day_slices` | 只读 | 获取某一天的 5 分钟级分类时间切片 |
+| `get_app_breakdown` | 只读 | 按分类查看应用耗时排行与后台伴随会话 |
+| `get_rhythm_goals_gap` | 只读 | 读取设定的个人目标基线与每日一句话备注 |
+| `list_app_classification` | 只读 | 查看软件列表与当前分类状态（默认隐藏本机路径） |
+| `apply_app_classification` | 仅改规则 | 批量修改 `config.json` 里的分类和路径规则（不碰原始日志，界面自动生效） |
 
----
-
-## 安装与从源码构建
+## 下载与本地构建
 
 ### 直接使用
 
-前往 [Releases](../../releases) 下载最新 `CircaTakt-Win-x64-*.zip`，解压后直接运行 `CircaTakt.exe`（便携绿色版，所有数据默认存于同级 `data/` 目录，删除目录即彻底卸载）。
+在 [Releases](../../releases) 下载最新的 `CircaTakt-Win-x64-*.zip`，解压后双击 `CircaTakt.exe` 即可。数据默认放在同级 `data/` 目录下，删掉文件夹就是彻底卸载。
 
-运行依赖：Windows 10/11、[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 与系统内置 Edge WebView2 Runtime。
+运行环境：Windows 10/11、[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 和系统自带的 Edge WebView2 Runtime。
 
-### 本地复现构建
+应该不会有在线更新，但是我保留了更新的接口。
+
+### 从源码构建
 
 ```powershell
-# 环境：Windows 10/11 + .NET 8 SDK
+# 需要 Windows 10/11 + .NET 8 SDK
 ./build_portable.ps1
 ```
 
-产物输出至 `dist/portable-lite/CircaTakt.exe`。每次发布 Tag 均由 [GitHub Actions](.github/workflows/release.yml) 在云端干净环境自动构建并附带 `SHA256SUMS.txt`。
+打包结果在 `dist/portable-lite/CircaTakt.exe`。每个 Release 均通过 [GitHub Actions](.github/workflows/release.yml) 从源码自动编译，并附带 `SHA256SUMS.txt` 校验文件。
 
----
+## 已知局限与说明
 
-## 已知局限与开发说明
-
-- **单开浏览器语义盲区**：在不借助窗口标题和浏览器插件的前提下，如果全屏只开一个浏览器且没有其他同屏软件，工具无法区分你在查论文还是刷视频。目前的软性解法是在「报告堆 → 备注与基线」里写一句可选的当日备注，不强制、不弹窗打扰。
-- **平台范围**：当前主线仅面向 Windows 10/11（依赖 Win32 API 与 WebView2）。
-- **关于开发方式**：本项目为个人日常自用驱动，架构决策、隐私边界、视觉交互与真实数据验收由作者主导，具体代码实现过程中大量借助了 AI 辅助编程。核心采集与统计逻辑体量克制，欢迎直接阅读源码审计或提交改进。
-
----
+- **单开浏览器无法区分内容**：因为不读窗口标题、不装浏览器插件，如果全屏只开着浏览器且没有其他同屏软件，工具分不清你在看文档还是刷视频。目前的折中办法是在「报告堆 → 备注与基线」里留了一行可选的当日备注，不强制也不弹窗。
+- **仅支持Windows系统**：底层直接调了 Win32 API 和 WebView2，目前仅支持 Windows 10/11。
+- **开发说明**：这是我平时自用写的小工具，开发过程中用了不少 AI 辅助编码，但架构和功能主体部分由我实现。采集和统计部分代码不多，欢迎直接翻源码或提 Issue。
 
 ## 许可协议
 
-基于 [MIT License](LICENSE) 开源。设计规范与交互细则见 [DESIGN.md](DESIGN.md)。
+采用 [MIT License](LICENSE) 开源。界面和交互规范记录在 [DESIGN.md](DESIGN.md)。

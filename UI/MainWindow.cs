@@ -84,7 +84,33 @@ public sealed class MainWindow : Form
         Controls.Add(_webView);
 
         Load += async (_, _) => await InitWebViewAsync();
-        SizeChanged += (_, _) => NotifyWindowState();
+        SizeChanged += (_, _) =>
+        {
+            NotifyWindowState();
+            SyncWebViewSuspendState();
+        };
+    }
+
+    private bool _isWebViewSuspended;
+
+    private async void SyncWebViewSuspendState()
+    {
+        try
+        {
+            var core = _webView.CoreWebView2;
+            if (core == null) return;
+            if (WindowState == FormWindowState.Minimized && !_isWebViewSuspended)
+            {
+                _isWebViewSuspended = true;
+                await core.TrySuspendAsync();
+            }
+            else if (WindowState != FormWindowState.Minimized && _isWebViewSuspended)
+            {
+                core.Resume();
+                _isWebViewSuspended = false;
+            }
+        }
+        catch { }
     }
 
     protected override CreateParams CreateParams
@@ -350,7 +376,7 @@ public sealed class MainWindow : Form
         {
             if (_store.Snapshot().CloseToTray)
             {
-                // 默认收进托盘时直接销毁窗口与 WebView2 渲染进程，让后台常驻内存回落至 ~15-20MB
+                // 默认收进托盘时直接销毁窗口与全部 WebView2 渲染子进程，仅保留轻量托盘后台采样
                 _allowRealClose = true;
                 base.OnFormClosing(e);
                 return;

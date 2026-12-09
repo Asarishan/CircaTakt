@@ -465,6 +465,112 @@ public sealed class ReportArchiveService
         return sb.ToString();
     }
 
+    // ==================== 实时状态脉搏（专供长期陪伴型 Agent / 桌宠，低 Token 零截屏感知） ====================
+
+    public object BuildLivePulse()
+    {
+        var now = DateTime.Now;
+        var todayStr = DateOnly.FromDateTime(now).ToString("yyyy-MM-dd");
+        var cfg = _store.Snapshot();
+        var tagMap = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+
+        var todayRep = _engine.BuildSingleDay(todayStr);
+        double todayTotalMin = todayRep != null ? Math.Round(todayRep.Totals.Values.Sum(), 1) : 0;
+
+        string logPath = Path.Combine(_store.LogsDir, $"activity_{todayStr}.jsonl");
+        var events = new List<(DateTime Start, DateTime End, FactEvent Raw, ResolvedTag Res)>();
+        if (File.Exists(logPath))
+        {
+            try
+            {
+                using var fs = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var sr = new StreamReader(fs, Encoding.UTF8);
+                string? line;
+                while ((line = sr.ReadLine()) != null)
+                {
+                    if (line.Length < 10) continue;
+                    try
+                    {
+                        var ev = JsonSerializer.Deserialize<FactEvent>(line, JsonLine);
+                        if (ev == null || !string.Equals(ev.Type, "focus_span", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!DateTimeOffset.TryParse(ev.Start, out var st) || !DateTimeOffset.TryParse(ev.End, out var en)) continue;
+                        var res = RuleEngine.ResolveFact(ev, cfg);
+                        if (res.Source is "system" or "ignore") continue;
+                        events.Add((st.LocalDateTime, en.LocalDateTime, ev, res));
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        if (events.Count == 0)
+        {
+            return new
+            {
+                now = now.ToString("yyyy-MM-dd HH:mm"),
+                status = "no_recent_data",
+                is_late_night = now.Hour < 5,
+                today_total_minutes = todayTotalMin
+            };
+        }
+
+        var last = events[^1];
+        int ageSec = Math.Max(0, (int)Math.Round((now - last.End).TotalSeconds));
+        string status = ageSec > 300 ? "stale" : (last.Res.Source == "idle" ? "idle" : "active");
+
+        // 计算当前连续同分类时长（允许中间 <= 120s 的短暂系统/锁屏空隙）
+        double streakSec = 0;
+        if (status == "active")
+        {
+            var curTagId = last.Res.TagId;
+            var cursorStart = last.End;
+            for (int i = events.Count - 1; i >= 0; i--)
+            {
+                var e = events[i];
+                if (e.Res.Source == "idle" || !string.Equals(e.Res.TagId, curTagId, StringComparison.OrdinalIgnoreCase))
+                    break;
+                if ((cursorStart - e.End).TotalSeconds > 120)
+                    break;
+                streakSec += Math.Max(0, (e.End - e.Start).TotalSeconds);
+                cursorStart = e.Start;
+            }
+        }
+
+        // 近 15 分钟内有效应用切换次数（帮助伴随 Agent 判断用户是在深度沉浸还是刚切出来透气）
+        var win15 = now.AddMinutes(-15);
+        int recentSwitches = 0;
+        string? prevApp = null;
+        foreach (var e in events)
+        {
+            if (e.End < win15 || e.Res.Source == "idle") continue;
+            var appKey = CleanExe(string.IsNullOrWhiteSpace(e.Res.DisplayName) ? e.Raw.Process : e.Res.DisplayName);
+            if (prevApp != null && !string.Equals(prevApp, appKey, StringComparison.OrdinalIgnoreCase))
+                recentSwitches++;
+            prevApp = appKey;
+        }
+
+        tagMap.TryGetValue(last.Res.TagId, out var curTagDef);
+        string appName = last.Res.Source == "idle"
+            ? "IDLE"
+            : CleanExe(string.IsNullOrWhiteSpace(last.Res.DisplayName) ? last.Raw.Process : last.Res.DisplayName);
+
+        return new
+        {
+            now = now.ToString("yyyy-MM-dd HH:mm"),
+            status,
+            is_late_night = now.Hour < 5,
+            current_app = appName,
+            current_tag_id = last.Res.Source == "idle" ? "__idle__" : last.Res.TagId,
+            current_tag_name = last.Res.Source == "idle" ? "离开/空闲" : (curTagDef?.Name ?? "未分类"),
+            current_role = last.Res.Source == "idle" ? "idle" : (curTagDef?.Role ?? "other"),
+            current_streak_minutes = Math.Round(streakSec / 60.0, 1),
+            today_total_minutes = todayTotalMin,
+            recent_15m_switches = recentSwitches,
+            last_event_age_seconds = ageSec
+        };
+    }
+
     // ==================== Agent 协助软件分类（列表读取 + 批量写入 + 可选预设提示） ====================
 
     public object BuildAgentClassificationPayload(string filter = "untagged", bool includePaths = false, int days = 30)

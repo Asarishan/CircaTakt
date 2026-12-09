@@ -115,6 +115,16 @@ public sealed class McpStdioServer
     {
         new JsonObject
         {
+            ["name"] = "get_live_pulse",
+            ["description"] = "Ultra-lightweight (<120 tokens) real-time desktop state pulse for companion agents and desktop pets: returns active/idle status, current app & category (zero window titles/paths), current continuous streak, today's total time, 15-minute switch density, and late-night flag.",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject()
+            }
+        },
+        new JsonObject
+        {
             ["name"] = "get_rhythm_brief",
             ["description"] = "Get a pre-aggregated, zero-window-title personal time rhythm brief (500–900 tokens) with sleep drift, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
             ["inputSchema"] = new JsonObject
@@ -296,6 +306,11 @@ public sealed class McpStdioServer
         string text;
         switch (toolName)
         {
+            case "get_live_pulse":
+            {
+                text = JsonSerializer.Serialize(_archive.BuildLivePulse(), new JsonSerializerOptions { WriteIndented = true });
+                break;
+            }
             case "get_rhythm_brief":
             {
                 var range = args["range"]?.GetValue<string>() ?? "7d";
