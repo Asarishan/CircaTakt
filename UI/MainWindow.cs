@@ -277,7 +277,7 @@ public sealed class MainWindow : Form
                 offscreen = new WebView2
                 {
                     Location = new Point(-3200, -3200),
-                    Size = new Size(920, 1280),
+                    Size = new Size(794, 1123),
                     TabStop = false
                 };
                 Controls.Add(offscreen);
@@ -303,6 +303,8 @@ public sealed class MainWindow : Form
                 var ps = _webViewEnv.CreatePrintSettings();
                 ps.ShouldPrintBackgrounds = true;
                 ps.ShouldPrintHeaderAndFooter = false;
+                ps.PageWidth = 8.27;   // A4 210mm
+                ps.PageHeight = 11.69; // A4 297mm
                 ps.MarginTop = 0;
                 ps.MarginBottom = 0;
                 ps.MarginLeft = 0;

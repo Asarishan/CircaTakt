@@ -418,6 +418,30 @@ public sealed class CategoryBriefDto
     public double SharePct { get; set; }
 }
 
+public sealed class BriefAppDto
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    [JsonPropertyName("minutes")]
+    public double Minutes { get; set; }
+
+    /// <summary>
+    /// 所属分类 tag_id；浏览器处于同屏动态归属时为 null（见 attribution = "browser_coactive"）。
+    /// </summary>
+    [JsonPropertyName("tag_id")]
+    public string? TagId { get; set; }
+
+    [JsonPropertyName("tag_name")]
+    public string TagName { get; set; } = "未分类";
+
+    /// <summary>
+    /// 归属方式：direct（直接按规则归属） | browser_coactive（浏览器按同屏软件动态归属）
+    /// </summary>
+    [JsonPropertyName("attribution")]
+    public string Attribution { get; set; } = "direct";
+}
+
 public sealed class AiBriefDto
 {
     [JsonPropertyName("range")]
@@ -441,8 +465,17 @@ public sealed class AiBriefDto
     [JsonPropertyName("completed_days")]
     public int CompletedDays { get; set; }
 
-    [JsonPropertyName("includes_incomplete_today")]
-    public bool IncludesIncompleteToday { get; set; }
+    [JsonPropertyName("stats_days")]
+    public int StatsDays { get; set; }
+
+    [JsonPropertyName("is_partial_day")]
+    public bool IsPartialDay { get; set; }
+
+    [JsonPropertyName("stats_include_today")]
+    public bool StatsIncludeToday { get; set; }
+
+    [JsonPropertyName("today_excluded_from_stats")]
+    public bool TodayExcludedFromStats { get; set; }
 
     [JsonPropertyName("today_live_minutes")]
     public double TodayLiveMinutes { get; set; }
@@ -487,7 +520,7 @@ public sealed class AiBriefDto
     public List<CategoryBriefDto> Categories { get; set; } = new();
 
     [JsonPropertyName("top_apps")]
-    public List<ProcStatDto> TopApps { get; set; } = new();
+    public List<BriefAppDto> TopApps { get; set; } = new();
 
     [JsonPropertyName("bg_sessions")]
     public List<BgSessionStatDto> BgSessions { get; set; } = new();

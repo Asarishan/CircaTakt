@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using CircaTakt.Models;
 
@@ -17,7 +18,8 @@ public sealed class ReportArchiveService
     private static readonly JsonSerializerOptions JsonPretty = new()
     {
         WriteIndented = true,
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     private static readonly JsonSerializerOptions JsonLine = new()
     {
@@ -87,6 +89,154 @@ public sealed class ReportArchiveService
 
     // ==================== 预聚合 AI 节律简报 ====================
 
+    private static (List<DayReportDto> StatDays, bool IsPartialDay, bool StatsIncludeToday, bool TodayExcludedFromStats, double TodayLiveMin)
+        SelectStatDays(DashboardReportDto rep, string range, bool excludeIncompleteToday)
+    {
+        var todayStr = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
+        bool isTodayOnly = string.Equals(range, "today", StringComparison.OrdinalIgnoreCase);
+        var todayDto = rep.Days.FirstOrDefault(d => d.Day == todayStr);
+        double todayLiveMin = todayDto != null ? Math.Round(todayDto.Totals.Values.Sum(), 1) : 0;
+        bool hasTodayWithData = todayDto != null && todayLiveMin > 0;
+        bool canExcludeToday = !isTodayOnly && excludeIncompleteToday && rep.Days.Count > 1 && hasTodayWithData;
+
+        var statDays = rep.Days.Where(d =>
+        {
+            double s = d.Totals.Values.Sum();
+            if (s <= 0) return false;
+            if (canExcludeToday && d.Day == todayStr) return false;
+            return true;
+        }).ToList();
+
+        bool fellBackToToday = false;
+        if (statDays.Count == 0)
+        {
+            statDays = rep.Days.Where(d => d.Totals.Values.Sum() > 0).ToList();
+            fellBackToToday = statDays.Any(d => d.Day == todayStr);
+        }
+
+        bool statsIncludeToday = statDays.Any(d => d.Day == todayStr);
+        bool todayExcludedFromStats = canExcludeToday && !fellBackToToday && !statsIncludeToday;
+        return (statDays, isTodayOnly, statsIncludeToday, todayExcludedFromStats, todayLiveMin);
+    }
+
+    private static List<BriefAppDto> AggregateTopApps(
+        IEnumerable<DayReportDto> statDays,
+        AppConfig cfg,
+        Dictionary<string, TagDef> tagMap,
+        string? filterTagId = null)
+    {
+        var browserSet = new HashSet<string>(cfg.BrowserProcesses ?? new(), StringComparer.OrdinalIgnoreCase);
+        var procAgg = new Dictionary<string, (double Min, string? TagId, string Attribution)>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var d in statDays)
+        {
+            foreach (var p in d.TopProcs)
+            {
+                bool isBrowserCtx = (string.IsNullOrEmpty(p.TagId) || string.Equals(p.TagId, "untagged", StringComparison.OrdinalIgnoreCase))
+                    && browserSet.Contains(p.Name);
+
+                string? resolvedTag = isBrowserCtx ? null : (string.IsNullOrEmpty(p.TagId) ? "untagged" : p.TagId);
+                string attribution = isBrowserCtx ? "browser_coactive" : "direct";
+
+                if (!string.IsNullOrWhiteSpace(filterTagId))
+                {
+                    if (string.Equals(filterTagId, "browser_coactive", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(filterTagId, "__browser__", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!isBrowserCtx) continue;
+                    }
+                    else
+                    {
+                        if (isBrowserCtx || !string.Equals(resolvedTag, filterTagId, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                    }
+                }
+
+                if (procAgg.TryGetValue(p.Name, out var cur))
+                    procAgg[p.Name] = (cur.Min + p.Minutes, cur.TagId, cur.Attribution);
+                else
+                    procAgg[p.Name] = (p.Minutes, resolvedTag, attribution);
+            }
+        }
+
+        return procAgg
+            .OrderByDescending(kv => kv.Value.Min)
+            .Select(kv =>
+            {
+                bool isBrowserCtx = kv.Value.Attribution == "browser_coactive";
+                string tagName = isBrowserCtx
+                    ? "浏览器·按同屏归属"
+                    : (kv.Value.TagId != null && tagMap.TryGetValue(kv.Value.TagId, out var td) ? td.Name : "未分类");
+                return new BriefAppDto
+                {
+                    Name = kv.Key,
+                    Minutes = Math.Round(kv.Value.Min, 1),
+                    TagId = kv.Value.TagId,
+                    TagName = tagName,
+                    Attribution = kv.Value.Attribution
+                };
+            })
+            .ToList();
+    }
+
+    public object BuildAppBreakdown(string range = "7d", string? tagId = null, int topN = 8, bool excludeIncompleteToday = true)
+    {
+        var cfg = _store.Snapshot();
+        var rep = _engine.BuildReport(range);
+        var tagMap = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+
+        var (statDays, isPartialDay, statsIncludeToday, todayExcludedFromStats, todayLiveMin) =
+            SelectStatDays(rep, range, excludeIncompleteToday);
+
+        var apps = AggregateTopApps(statDays, cfg, tagMap, tagId)
+            .Take(Math.Clamp(topN, 1, 20))
+            .Select(a => new
+            {
+                app = a.Name,
+                tag_id = a.TagId,
+                tag_name = a.TagName,
+                attribution = a.Attribution,
+                minutes = a.Minutes
+            })
+            .ToList();
+
+        // 伴随后台会话不属于某个具体分类标签：仅在全量视图返回，按 tag_id 过滤时置空避免混算
+        var bgList = new List<BgSessionStatDto>();
+        if (string.IsNullOrWhiteSpace(tagId))
+        {
+            var bgAgg = new Dictionary<string, BgSessionStatDto>(StringComparer.OrdinalIgnoreCase);
+            foreach (var d in statDays)
+            {
+                foreach (var s in d.BgSessions)
+                {
+                    if (bgAgg.TryGetValue(s.Process, out var cur))
+                    {
+                        cur.Minutes = Math.Round(cur.Minutes + s.Minutes, 1);
+                        cur.Sessions += s.Sessions;
+                    }
+                    else
+                    {
+                        bgAgg[s.Process] = new BgSessionStatDto { Name = s.Name, Process = s.Process, Minutes = s.Minutes, Sessions = s.Sessions };
+                    }
+                }
+            }
+            bgList = bgAgg.Values.OrderByDescending(x => x.Minutes).ToList();
+        }
+
+        return new
+        {
+            range,
+            filter_tag = string.IsNullOrWhiteSpace(tagId) ? "all" : tagId,
+            stats_days = statDays.Count,
+            is_partial_day = isPartialDay,
+            stats_include_today = statsIncludeToday,
+            today_excluded_from_stats = todayExcludedFromStats,
+            today_live_minutes = todayLiveMin,
+            top_apps = apps,
+            companion_sessions = bgList
+        };
+    }
+
     public AiBriefDto BuildAiBrief(string range = "7d", bool excludeIncompleteToday = true)
     {
         var cfg = _store.Snapshot();
@@ -94,30 +244,17 @@ public sealed class ReportArchiveService
         var todayStr = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
         var tagMap = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
 
-        bool isTodayOnly = string.Equals(range, "today", StringComparison.OrdinalIgnoreCase);
-        bool hasIncompleteToday = !isTodayOnly && rep.Days.Count > 1 && rep.Days.Any(d => d.Day == todayStr);
-        var todayDto = rep.Days.FirstOrDefault(d => d.Day == todayStr);
-        double todayLiveMin = todayDto != null ? Math.Round(todayDto.Totals.Values.Sum(), 1) : 0;
+        var (statDays, isPartialDay, statsIncludeToday, todayExcludedFromStats, todayLiveMin) =
+            SelectStatDays(rep, range, excludeIncompleteToday);
 
-        // 用于日均与节律诊断的有效日期集合（多日视图默认剔除未过完的今天，防凌晨开机拉低均值误导 AI）
-        var statDays = rep.Days.Where(d =>
-        {
-            double s = d.Totals.Values.Sum();
-            if (s <= 0) return false;
-            if (excludeIncompleteToday && hasIncompleteToday && d.Day == todayStr) return false;
-            return true;
-        }).ToList();
-
-        if (statDays.Count == 0)
-            statDays = rep.Days.Where(d => d.Totals.Values.Sum() > 0).ToList();
-
+        int completedDays = statDays.Count(d => d.Day != todayStr);
         int denomDays = Math.Max(1, statDays.Count);
         double statTotalMin = Math.Round(statDays.Sum(d => d.Totals.Values.Sum()), 1);
         double dailyAvgMin = Math.Round(statTotalMin / denomDays, 1);
 
-        // 计算上一对比周期的日均（环比）
+        // 计算上一对比周期的日均（环比）；今日进行中不与完整昨天算环比，避免半天掉幅误导判断
         double prevAvgMin = ComputePreviousPeriodDailyAvg(range, statDays);
-        double? deltaPct = prevAvgMin >= 10
+        double? deltaPct = (!isPartialDay && prevAvgMin >= 10)
             ? Math.Round(((dailyAvgMin - prevAvgMin) / prevAvgMin) * 100.0, 1)
             : null;
 
@@ -229,37 +366,8 @@ public sealed class ReportArchiveService
         double avgSwitches = Math.Round(totalSwitches / (double)denomDays, 1);
         double maxStreak = statDays.Count > 0 ? Math.Round(statDays.Max(d => d.MaxStreakMinutes), 1) : 0;
 
-        var browserSet = new HashSet<string>(cfg.BrowserProcesses ?? new(), StringComparer.OrdinalIgnoreCase);
-
-        // Top 软件聚合（浏览器未手动锁定时标记为 browser_ctx，避免与“未分类”时长产生矛盾）
-        var procAgg = new Dictionary<string, (double Min, string TagId, string Path)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var d in statDays)
-        {
-            foreach (var p in d.TopProcs)
-            {
-                string resolvedTag = p.TagId;
-                if ((string.IsNullOrEmpty(resolvedTag) || string.Equals(resolvedTag, "untagged", StringComparison.OrdinalIgnoreCase))
-                    && browserSet.Contains(p.Name))
-                {
-                    resolvedTag = "__browser__";
-                }
-                if (procAgg.TryGetValue(p.Name, out var cur))
-                    procAgg[p.Name] = (cur.Min + p.Minutes, cur.TagId, string.IsNullOrEmpty(cur.Path) ? p.Path : cur.Path);
-                else
-                    procAgg[p.Name] = (p.Minutes, resolvedTag, p.Path);
-            }
-        }
-        var topApps = procAgg
-            .OrderByDescending(kv => kv.Value.Min)
-            .Take(8)
-            .Select(kv => new ProcStatDto
-            {
-                Name = kv.Key,
-                Minutes = Math.Round(kv.Value.Min, 1),
-                TagId = kv.Value.TagId,
-                Path = kv.Value.Path
-            })
-            .ToList();
+        // Top 软件聚合（与 get_app_breakdown 共用底座，且绝不输出本机绝对路径）
+        var topApps = AggregateTopApps(statDays, cfg, tagMap).Take(8).ToList();
 
         // 伴随后台会话聚合
         var bgAgg = new Dictionary<string, BgSessionStatDto>(StringComparer.OrdinalIgnoreCase);
@@ -304,8 +412,11 @@ public sealed class ReportArchiveService
             PeriodStart = pStart,
             PeriodEnd = pEnd,
             GeneratedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm"),
-            CompletedDays = statDays.Count,
-            IncludesIncompleteToday = hasIncompleteToday,
+            CompletedDays = completedDays,
+            StatsDays = statDays.Count,
+            IsPartialDay = isPartialDay,
+            StatsIncludeToday = statsIncludeToday,
+            TodayExcludedFromStats = todayExcludedFromStats,
             TodayLiveMinutes = todayLiveMin,
             TotalMinutes = statTotalMin,
             DailyAvgMinutes = dailyAvgMin,
@@ -402,40 +513,60 @@ public sealed class ReportArchiveService
     private static string RenderCompactAiMarkdown(AiBriefDto b, Dictionary<string, TagDef> tagMap)
     {
         var sb = new StringBuilder();
+        int sec = 1;
         sb.AppendLine($"# CircaTakt 使用总结 · {b.Title}");
         sb.AppendLine($"> 隐私说明：仅记录进程时长，无窗口标题、URL 或截屏 | 生成于 {b.GeneratedAt}");
         sb.AppendLine();
-        sb.AppendLine("## 1. 核心数据");
+        sb.AppendLine($"## {sec++}. 核心数据");
         string deltaTxt = b.AvgDeltaPct.HasValue ? $"（较上周期 {(b.AvgDeltaPct.Value >= 0 ? "+" : "")}{b.AvgDeltaPct.Value:0.#}%）" : "";
-        string todayNote = b.IncludesIncompleteToday ? $"；今日进行中已用 {FmtShort(b.TodayLiveMinutes)}（未计入以下统计）" : "";
         string lateDaysNote = b.LateNightDays > 0 ? $"（涉及 {b.LateNightDays} 天）" : "";
-        sb.AppendLine($"- **统计周期**：{b.PeriodStart} 至 {b.PeriodEnd}（已完成 {b.CompletedDays} 天{todayNote}）");
-        sb.AppendLine($"- **日均使用**：{FmtShort(b.DailyAvgMinutes)}{deltaTxt} · 累计 {FmtShort(b.TotalMinutes)}");
-        sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 日均切窗（180 秒有效切换）**{b.AvgDailySwitches} 次**");
-        sb.AppendLine($"- **活跃时段**：常见 {b.TypicalStart} – {b.TypicalEnd} · 凌晨 00:00–05:00 累计 **{FmtShort(b.LateNightMinutes)}**{lateDaysNote}");
+
+        if (b.IsPartialDay)
+        {
+            string cutoff = b.GeneratedAt.Length >= 16 ? b.GeneratedAt.Substring(11, 5) : b.GeneratedAt;
+            sb.AppendLine($"- **统计周期**：{b.PeriodStart}（今日进行中，截至 {cutoff}）");
+            sb.AppendLine($"- **今日累计**：{FmtShort(b.TotalMinutes)}");
+            sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 切窗（180 秒有效切换）**{b.TotalSwitches} 次**");
+            sb.AppendLine($"- **活跃时段**：{b.TypicalStart} – {b.TypicalEnd} · 凌晨 00:00–05:00 累计 **{FmtShort(b.LateNightMinutes)}**");
+        }
+        else
+        {
+            string todayNote = b.TodayExcludedFromStats
+                ? $"；今日进行中已用 {FmtShort(b.TodayLiveMinutes)}（未计入以下统计）"
+                : (b.StatsIncludeToday ? "（含今日进行中）" : "");
+            sb.AppendLine($"- **统计周期**：{b.PeriodStart} 至 {b.PeriodEnd}（统计 {b.StatsDays} 天，已完成 {b.CompletedDays} 天{todayNote}）");
+            sb.AppendLine($"- **日均使用**：{FmtShort(b.DailyAvgMinutes)}{deltaTxt} · 累计 {FmtShort(b.TotalMinutes)}");
+            sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 日均切窗（180 秒有效切换）**{b.AvgDailySwitches} 次**");
+            sb.AppendLine($"- **活跃时段**：常见 {b.TypicalStart} – {b.TypicalEnd} · 凌晨 00:00–05:00 累计 **{FmtShort(b.LateNightMinutes)}**{lateDaysNote}");
+        }
         sb.AppendLine();
 
         if (b.Categories.Count > 0)
         {
-            sb.AppendLine("## 2. 分类构成");
+            sb.AppendLine($"## {sec++}. 分类构成");
             foreach (var c in b.Categories)
-                sb.AppendLine($"- **{c.Name}**：占比 {c.SharePct:0.#}% · 日均 {FmtShort(c.DailyAvgMinutes)}（累计 {FmtShort(c.Minutes)}）");
+            {
+                if (b.IsPartialDay)
+                    sb.AppendLine($"- **{c.Name}**：占比 {c.SharePct:0.#}% · {FmtShort(c.Minutes)}");
+                else
+                    sb.AppendLine($"- **{c.Name}**：占比 {c.SharePct:0.#}% · 日均 {FmtShort(c.DailyAvgMinutes)}（累计 {FmtShort(c.Minutes)}）");
+            }
             sb.AppendLine();
         }
 
-        sb.AppendLine("## 3. 五时段分布");
+        sb.AppendLine($"## {sec++}. 五时段分布");
         foreach (var p in b.FivePeriods)
             sb.AppendLine($"- {p.Label}：{FmtShort(p.Minutes)}（最常：{p.DominantTag}）");
         sb.AppendLine();
 
         if (b.TopApps.Count > 0)
         {
-            sb.AppendLine("## 4. 常用软件与伴随会话");
+            sb.AppendLine($"## {sec++}. 常用软件与伴随会话");
             foreach (var a in b.TopApps.Take(5))
             {
-                string tName = a.TagId == "__browser__"
+                string tName = a.Attribution == "browser_coactive"
                     ? "浏览器·按同屏归属"
-                    : (tagMap.TryGetValue(a.TagId, out var td) ? td.Name : "未分类");
+                    : (a.TagId != null && tagMap.TryGetValue(a.TagId, out var td) ? td.Name : a.TagName);
                 sb.AppendLine($"- {CleanExe(a.Name)} [{tName}]：{FmtShort(a.Minutes)}");
             }
             if (b.BgSessions.Count > 0)
@@ -448,14 +579,14 @@ public sealed class ReportArchiveService
 
         if (b.GoalsSummary.Count > 0)
         {
-            sb.AppendLine("## 5. 个人节律基线对照");
+            sb.AppendLine($"## {sec++}. 个人节律基线对照");
             foreach (var g in b.GoalsSummary) sb.AppendLine($"- {g}");
             sb.AppendLine();
         }
 
         if (b.Notes.Count > 0)
         {
-            sb.AppendLine("## 6. 个人一句话备注");
+            sb.AppendLine($"## {sec++}. 个人一句话备注");
             foreach (var n in b.Notes) sb.AppendLine($"- {n.Day}：{n.Text}");
             sb.AppendLine();
         }
@@ -511,7 +642,14 @@ public sealed class ReportArchiveService
                 now = now.ToString("yyyy-MM-dd HH:mm"),
                 status = "no_recent_data",
                 is_late_night = now.Hour < 5,
-                today_total_minutes = todayTotalMin
+                current_app = (string?)null,
+                current_tag_id = (string?)null,
+                current_tag_name = (string?)null,
+                current_role = (string?)null,
+                current_streak_minutes = 0.0,
+                today_total_minutes = todayTotalMin,
+                recent_15m_switches = 0,
+                last_event_age_seconds = (int?)null
             };
         }
 
@@ -576,8 +714,10 @@ public sealed class ReportArchiveService
     public object BuildAgentClassificationPayload(string filter = "untagged", bool includePaths = false, int days = 30)
     {
         var cfg = _store.Snapshot();
-        var inv = _engine.BuildProcessInventory(Math.Clamp(days, 1, 365));
+        int clampedDays = Math.Clamp(days, 1, 365);
+        var inv = _engine.BuildProcessInventory(clampedDays);
         string f = (filter ?? "untagged").Trim().ToLowerInvariant();
+        if (f is not ("untagged" or "all" or "manual" or "ignored")) f = "untagged";
 
         IEnumerable<ProcessInventoryItem> filtered = f switch
         {
@@ -655,18 +795,23 @@ public sealed class ReportArchiveService
         {
             promptSb.AppendLine("如果未接入 MCP，以下是当前待整理的未分类软件（请按 JSON `{\"rules\":[{\"process\":\"xxx.exe\",\"tag_id\":\"...\"}]}` 返回给我导入）：");
             foreach (var u in untaggedPreview)
-                promptSb.AppendLine($"- {u.Process}（近 {days} 天 {FmtShort(u.TotalMinutes)}）");
+                promptSb.AppendLine($"- {u.Process}（近 {clampedDays} 天 {FmtShort(u.TotalMinutes)}）");
         }
         else
         {
             promptSb.AppendLine("（当前暂无未分类软件；如需复查全部软件分类，可调用 `list_app_classification(filter=\"all\")`。）");
         }
 
+        int untaggedActionable = inv.Count(x => x.Source == "untagged" && !x.IsBrowser);
+        int untaggedBrowser = inv.Count(x => x.Source == "untagged" && x.IsBrowser);
+
         return new
         {
             filter = f,
-            days,
-            untagged_count = inv.Count(x => x.Source == "untagged" && !x.IsBrowser),
+            days = clampedDays,
+            untagged_count = untaggedActionable,
+            untagged_actionable_count = untaggedActionable,
+            untagged_browser_count = untaggedBrowser,
             total_apps = inv.Count,
             tags = tagsList,
             special_tag_ids = specialTargets,
@@ -1025,10 +1170,10 @@ public sealed class ReportArchiveService
         int rank = 1;
         foreach (var a in topList)
         {
-            bool isBrowserCtx = string.Equals(a.TagId, "__browser__", StringComparison.OrdinalIgnoreCase);
-            var td = isBrowserCtx ? null : tagMap.GetValueOrDefault(a.TagId);
+            bool isBrowserCtx = string.Equals(a.Attribution, "browser_coactive", StringComparison.OrdinalIgnoreCase);
+            var td = (!isBrowserCtx && a.TagId != null) ? tagMap.GetValueOrDefault(a.TagId) : null;
             string col = isBrowserCtx ? "#0A84FF" : (td?.Color ?? "#8E8E93");
-            string tName = isBrowserCtx ? "浏览器" : (td?.Name ?? "未分类");
+            string tName = isBrowserCtx ? "浏览器" : (td?.Name ?? a.TagName);
             double pct = Math.Round((a.Minutes / maxApp) * 100, 1);
             appRows.Append($"""
             <div class="app-row">
@@ -1070,7 +1215,14 @@ public sealed class ReportArchiveService
         string lateSub = b.LateNightMinutes > 0
             ? $"凌晨 00–05 共 {FmtShort(b.LateNightMinutes)}{(b.LateNightDays > 0 ? $"（{b.LateNightDays} 天）" : "")}"
             : "凌晨 00–05 无活跃";
-        string todayTail = b.IncludesIncompleteToday ? $" · 今日实时 {FmtShort(b.TodayLiveMinutes)} 未计入均值" : "";
+        string todayTail = b.TodayExcludedFromStats ? $" · 今日实时 {FmtShort(b.TodayLiveMinutes)} 未计入均值" : "";
+        string periodMeta = b.IsPartialDay
+            ? $"{H(b.PeriodStart)} · 今日进行中"
+            : $"{H(b.PeriodStart)} 至 {H(b.PeriodEnd)} · 已完成 {b.CompletedDays} 天{todayTail} {deltaBadge}";
+        string primaryKpiLabel = b.IsPartialDay ? "今日累计" : "日均使用";
+        string primaryKpiSub = b.IsPartialDay ? "截至当前实时累计" : $"累计 {FmtShort(b.TotalMinutes)}";
+        string switchKpiLabel = b.IsPartialDay ? "今日切窗" : "日均切窗";
+        string switchKpiVal = b.IsPartialDay ? b.TotalSwitches.ToString(CultureInfo.InvariantCulture) : b.AvgDailySwitches.ToString(CultureInfo.InvariantCulture);
 
         string themeAttr = isDark ? "dark" : "light";
 
@@ -1081,7 +1233,7 @@ public sealed class ReportArchiveService
 <meta charset="UTF-8" />
 <title>{{H(b.Title)}} · CircaTakt</title>
 <style>
-  @page { size: A4; margin: 0; }
+  @page { size: 210mm 297mm; margin: 0; }
   :root {
     --bg: #FFFFFF;
     --card: #F6F8FB;
@@ -1125,11 +1277,14 @@ public sealed class ReportArchiveService
     --delta-dn-fg: #6EE798;
   }
   * { box-sizing: border-box; }
-  html, body { min-height: 297mm; background: var(--bg); }
+  html { width: 210mm; height: 297mm; margin: 0; padding: 0; background: var(--bg); overflow: hidden; }
   body {
+    width: 210mm;
+    height: 297mm;
     margin: 0;
     padding: 11mm 12mm;
     background: var(--bg);
+    overflow: hidden;
     color: var(--text);
     font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     font-size: 12px;
@@ -1236,7 +1391,7 @@ public sealed class ReportArchiveService
     <div>
       <div class="kicker">CIRCATAKT · 使用总结</div>
       <h1>{{H(b.Title)}}</h1>
-      <div class="sub-meta">{{H(b.PeriodStart)}} 至 {{H(b.PeriodEnd)}} · 已完成 {{b.CompletedDays}} 天{{todayTail}} {{deltaBadge}}</div>
+      <div class="sub-meta">{{periodMeta}}</div>
     </div>
     <div class="meta-r">
       <div class="num">生成于 {{H(b.GeneratedAt)}}</div>
@@ -1246,9 +1401,9 @@ public sealed class ReportArchiveService
 
   <div class="kpi-grid">
     <div class="kpi-card">
-      <div class="kpi-lbl">日均使用</div>
+      <div class="kpi-lbl">{{primaryKpiLabel}}</div>
       <div class="kpi-val num">{{FmtShort(b.DailyAvgMinutes)}}</div>
-      <div class="kpi-sub num">累计 {{FmtShort(b.TotalMinutes)}}</div>
+      <div class="kpi-sub num">{{primaryKpiSub}}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-lbl">最长专注</div>
@@ -1256,8 +1411,8 @@ public sealed class ReportArchiveService
       <div class="kpi-sub">单次连续未打断</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-lbl">日均切窗</div>
-      <div class="kpi-val num">{{b.AvgDailySwitches}} <span style="font-size:11px;font-weight:500">次</span></div>
+      <div class="kpi-lbl">{{switchKpiLabel}}</div>
+      <div class="kpi-val num">{{switchKpiVal}} <span style="font-size:11px;font-weight:500">次</span></div>
       <div class="kpi-sub">180 秒有效切换</div>
     </div>
     <div class="kpi-card">

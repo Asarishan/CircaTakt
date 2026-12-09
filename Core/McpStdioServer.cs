@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -6,14 +7,25 @@ namespace CircaTakt.Core;
 
 /// <summary>
 /// 内置 stdio MCP Server（通过 CircaTakt.exe --mcp 启动）。
-/// 绝不启动 GUI、不抢占单实例互斥锁、绝不暴露原始 JSONL 流水；
-/// 对外提供 4 个只读节律查询工具 + 2 个软件分类整理工具（仅操作可逆的 config.json 分类规则），供外部伴随 Agent 直连。
+/// 绝不启动 GUI、不抢占单实例互斥锁、绝不暴露原始 JSONL 流水或本机绝对路径（除非显式请求分类目录拆分）；
+/// 对外提供 5 个只读状态/节律查询工具 + 2 个软件分类整理工具（仅操作可逆的 config.json 分类规则），供外部伴随 Agent 直连。
 /// </summary>
 public sealed class McpStdioServer
 {
     private const string ServerName = "circatakt";
     private const string ServerVersion = "0.4.0";
     private const string ProtocolVersion = "2024-11-05";
+
+    private static readonly JsonSerializerOptions McpJson = new()
+    {
+        WriteIndented = false,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private sealed class InvalidParamsException : Exception
+    {
+        public InvalidParamsException(string message) : base(message) { }
+    }
 
     private readonly ConfigStore _store;
     private readonly ReportEngine _engine;
@@ -105,6 +117,10 @@ public sealed class McpStdioServer
                 _ => Err(idNode, -32601, $"Method not found: {method}")
             };
         }
+        catch (InvalidParamsException ex)
+        {
+            return idNode != null ? Err(idNode, -32602, ex.Message) : null;
+        }
         catch (Exception ex)
         {
             return idNode != null ? Err(idNode, -32603, ex.Message) : null;
@@ -116,7 +132,7 @@ public sealed class McpStdioServer
         new JsonObject
         {
             ["name"] = "get_live_pulse",
-            ["description"] = "Ultra-lightweight (<120 tokens) real-time desktop state pulse for companion agents and desktop pets: returns active/idle status, current app & category (zero window titles/paths), current continuous streak, today's total time, 15-minute switch density, and late-night flag.",
+            ["description"] = "Ultra-lightweight (~90-150 tokens) real-time desktop state pulse for companion agents and desktop pets: returns active/idle/stale status, current app & category (zero window titles/paths), current continuous streak, today's total time, 15-minute switch density, and late-night flag.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -126,7 +142,7 @@ public sealed class McpStdioServer
         new JsonObject
         {
             ["name"] = "get_rhythm_brief",
-            ["description"] = "Get a pre-aggregated, zero-window-title personal time rhythm brief (500–900 tokens) with sleep drift, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
+            ["description"] = "Get a pre-aggregated, zero-window-title, zero-path personal time rhythm brief (500-900 tokens in markdown) with active window, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -154,23 +170,22 @@ public sealed class McpStdioServer
         new JsonObject
         {
             ["name"] = "get_day_slices",
-            ["description"] = "Get 5-minute contiguous category timeline slices and summary stats for a specific calendar date (YYYY-MM-DD). Zero window titles.",
+            ["description"] = "Get 5-minute contiguous category timeline slices and summary stats for a calendar date (YYYY-MM-DD, defaults to today). Zero window titles. Prefer 'concise' or get_rhythm_brief to minimize token usage ('detailed' returns full JSON slices).",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
-                ["required"] = new JsonArray("date"),
                 ["properties"] = new JsonObject
                 {
                     ["date"] = new JsonObject
                     {
                         ["type"] = "string",
-                        ["description"] = "Date in YYYY-MM-DD format (e.g. '2026-12-08')."
+                        ["description"] = "Optional date in YYYY-MM-DD format (e.g. '2026-12-08'). Defaults to today."
                     },
                     ["format"] = new JsonObject
                     {
                         ["type"] = "string",
                         ["enum"] = new JsonArray("concise", "detailed"),
-                        ["description"] = "concise merges short gaps into readable text; detailed returns JSON slices."
+                        ["description"] = "concise (default, token-efficient readable list) or detailed (full JSON slices)."
                     }
                 }
             }
@@ -178,7 +193,7 @@ public sealed class McpStdioServer
         new JsonObject
         {
             ["name"] = "get_app_breakdown",
-            ["description"] = "Get pre-aggregated top application usage and companion background sessions for a time range, optionally filtered by category tag_id.",
+            ["description"] = "Get pre-aggregated top application usage (aligned with get_rhythm_brief totals, zero local paths) and companion background sessions for a time range, optionally filtered by category tag_id.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -192,12 +207,17 @@ public sealed class McpStdioServer
                     ["tag_id"] = new JsonObject
                     {
                         ["type"] = "string",
-                        ["description"] = "Optional category tag id to filter by (e.g. 'focus', 'play', 'work', 'chat')."
+                        ["description"] = "Optional category tag id to filter by (e.g. 'focus', 'play', 'work', 'chat', 'untagged', or 'browser_coactive')."
                     },
                     ["top_n"] = new JsonObject
                     {
                         ["type"] = "integer",
-                        ["description"] = "Number of top apps to return (1–20, default 8)."
+                        ["description"] = "Number of top apps to return (1-20, default 8)."
+                    },
+                    ["exclude_incomplete_today"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "Exclude today's unfinished day in multi-day ranges to match get_rhythm_brief. Default true."
                     }
                 }
             }
@@ -298,34 +318,72 @@ public sealed class McpStdioServer
         }
     };
 
+    private static string? GetOptString(JsonObject args, string key)
+    {
+        if (!args.TryGetPropertyValue(key, out var node) || node == null) return null;
+        if (node is JsonValue val && val.TryGetValue<string>(out var s)) return s;
+        throw new InvalidParamsException($"Invalid parameter '{key}': expected string.");
+    }
+
+    private static bool GetOptBool(JsonObject args, string key, bool defaultValue)
+    {
+        if (!args.TryGetPropertyValue(key, out var node) || node == null) return defaultValue;
+        if (node is JsonValue val && val.TryGetValue<bool>(out var b)) return b;
+        throw new InvalidParamsException($"Invalid parameter '{key}': expected boolean.");
+    }
+
+    private static int GetOptInt(JsonObject args, string key, int defaultValue)
+    {
+        if (!args.TryGetPropertyValue(key, out var node) || node == null) return defaultValue;
+        if (node is JsonValue val && val.TryGetValue<int>(out var i)) return i;
+        throw new InvalidParamsException($"Invalid parameter '{key}': expected integer.");
+    }
+
     private string HandleToolCall(JsonNode idNode, JsonObject? paramsObj)
     {
-        var toolName = paramsObj?["name"]?.GetValue<string>() ?? "";
-        var args = paramsObj?["arguments"] as JsonObject ?? new JsonObject();
+        if (paramsObj == null)
+            throw new InvalidParamsException("Missing params object for tools/call.");
+
+        var toolName = GetOptString(paramsObj, "name") ?? "";
+        JsonObject args;
+        if (!paramsObj.TryGetPropertyValue("arguments", out var argsNode) || argsNode == null)
+            args = new JsonObject();
+        else if (argsNode is JsonObject ao)
+            args = ao;
+        else
+            throw new InvalidParamsException("Invalid parameter 'arguments': expected object.");
 
         string text;
         switch (toolName)
         {
             case "get_live_pulse":
             {
-                text = JsonSerializer.Serialize(_archive.BuildLivePulse(), new JsonSerializerOptions { WriteIndented = true });
+                text = JsonSerializer.Serialize(_archive.BuildLivePulse(), McpJson);
                 break;
             }
             case "get_rhythm_brief":
             {
-                var range = args["range"]?.GetValue<string>() ?? "7d";
-                bool exToday = args["exclude_incomplete_today"]?.GetValue<bool>() ?? true;
-                var fmt = args["format"]?.GetValue<string>() ?? "markdown";
+                var range = GetOptString(args, "range") ?? "7d";
+                bool exToday = GetOptBool(args, "exclude_incomplete_today", true);
+                var fmt = GetOptString(args, "format") ?? "markdown";
+                if (!fmt.Equals("markdown", StringComparison.OrdinalIgnoreCase)
+                    && !fmt.Equals("json", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidParamsException($"Invalid parameter 'format': '{fmt}'. Expected 'markdown' or 'json'.");
+
                 var brief = _archive.BuildAiBrief(range, exToday);
                 text = string.Equals(fmt, "json", StringComparison.OrdinalIgnoreCase)
-                    ? JsonSerializer.Serialize(brief, new JsonSerializerOptions { WriteIndented = true })
+                    ? JsonSerializer.Serialize(brief, McpJson)
                     : brief.Markdown;
                 break;
             }
             case "get_day_slices":
             {
-                var date = args["date"]?.GetValue<string>() ?? DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
-                var fmt = args["format"]?.GetValue<string>() ?? "concise";
+                var date = GetOptString(args, "date") ?? DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
+                var fmt = GetOptString(args, "format") ?? "concise";
+                if (!fmt.Equals("concise", StringComparison.OrdinalIgnoreCase)
+                    && !fmt.Equals("detailed", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidParamsException($"Invalid parameter 'format': '{fmt}'. Expected 'concise' or 'detailed'.");
+
                 var day = _engine.BuildSingleDay(date);
                 if (day == null)
                     return ToolResult(idNode, $"Invalid date format: {date}. Expected YYYY-MM-DD.", isError: true);
@@ -348,7 +406,7 @@ public sealed class McpStdioServer
                             tag_id = s.TagId,
                             tag_name = tm.GetValueOrDefault(s.TagId, "未分类")
                         })
-                    }, new JsonSerializerOptions { WriteIndented = true });
+                    }, McpJson);
                 }
                 else
                 {
@@ -367,75 +425,80 @@ public sealed class McpStdioServer
             }
             case "get_app_breakdown":
             {
-                var range = args["range"]?.GetValue<string>() ?? "7d";
-                var tagId = args["tag_id"]?.GetValue<string>();
-                int topN = Math.Clamp(args["top_n"]?.GetValue<int>() ?? 8, 1, 20);
-                var rep = _engine.BuildReport(range);
-                var cfg = _store.Snapshot();
-                var tm = cfg.Tags.ToDictionary(t => t.Id, t => t.Name, StringComparer.OrdinalIgnoreCase);
+                var range = GetOptString(args, "range") ?? "7d";
+                var tagId = GetOptString(args, "tag_id")?.Trim();
+                int topN = Math.Clamp(GetOptInt(args, "top_n", 8), 1, 20);
+                bool exToday = GetOptBool(args, "exclude_incomplete_today", true);
 
-                var agg = new Dictionary<string, (double Min, string Tid)>(StringComparer.OrdinalIgnoreCase);
-                foreach (var d in rep.Days)
+                if (!string.IsNullOrEmpty(tagId))
                 {
-                    foreach (var p in d.TopProcs)
+                    var cfg = _store.Snapshot();
+                    bool known = cfg.Tags.Any(t => string.Equals(t.Id, tagId, StringComparison.OrdinalIgnoreCase))
+                        || tagId.Equals("untagged", StringComparison.OrdinalIgnoreCase)
+                        || tagId.Equals("browser_coactive", StringComparison.OrdinalIgnoreCase)
+                        || tagId.Equals("__browser__", StringComparison.OrdinalIgnoreCase);
+                    if (!known)
                     {
-                        if (!string.IsNullOrWhiteSpace(tagId) && !string.Equals(p.TagId, tagId, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (agg.TryGetValue(p.Name, out var cur))
-                            agg[p.Name] = (cur.Min + p.Minutes, cur.Tid);
-                        else
-                            agg[p.Name] = (p.Minutes, p.TagId);
+                        var validIds = string.Join(", ", cfg.Tags.Select(t => t.Id).Append("browser_coactive"));
+                        return ToolResult(idNode, $"Unknown tag_id: '{tagId}'. Valid values: {validIds}.", isError: true);
                     }
                 }
-                var top = agg.OrderByDescending(k => k.Value.Min).Take(topN).Select(k => new
-                {
-                    app = k.Key,
-                    tag_id = k.Value.Tid,
-                    tag_name = tm.GetValueOrDefault(k.Value.Tid, "未分类"),
-                    minutes = Math.Round(k.Value.Min, 1)
-                });
-                var brief = _archive.BuildAiBrief(range, excludeIncompleteToday: true);
-                text = JsonSerializer.Serialize(new
-                {
-                    range,
-                    filter_tag = tagId ?? "all",
-                    top_apps = top,
-                    companion_sessions = brief.BgSessions
-                }, new JsonSerializerOptions { WriteIndented = true });
+
+                var payload = _archive.BuildAppBreakdown(range, tagId, topN, exToday);
+                text = JsonSerializer.Serialize(payload, McpJson);
                 break;
             }
             case "get_rhythm_goals_gap":
             {
-                var range = args["range"]?.GetValue<string>() ?? "7d";
+                var range = GetOptString(args, "range") ?? "7d";
                 var brief = _archive.BuildAiBrief(range, excludeIncompleteToday: true);
+                var g = brief.Goals;
+                bool configured = g.DailyFocusHours > 0 || g.DailyPlayCapHours > 0 || g.TargetBedtimeHour >= 21;
                 text = JsonSerializer.Serialize(new
                 {
                     range,
+                    configured,
+                    stats_days = brief.StatsDays,
                     completed_days = brief.CompletedDays,
+                    is_partial_day = brief.IsPartialDay,
                     daily_avg_minutes = brief.DailyAvgMinutes,
                     late_night_minutes = brief.LateNightMinutes,
                     late_night_days = brief.LateNightDays,
                     typical_window = $"{brief.TypicalStart} – {brief.TypicalEnd}",
-                    goals = brief.Goals,
+                    goals = new
+                    {
+                        daily_focus_hours = g.DailyFocusHours > 0 ? (double?)g.DailyFocusHours : null,
+                        daily_play_cap_hours = g.DailyPlayCapHours > 0 ? (double?)g.DailyPlayCapHours : null,
+                        target_bedtime_hour = g.TargetBedtimeHour >= 21 ? (int?)g.TargetBedtimeHour : null
+                    },
                     summary = brief.GoalsSummary,
                     notes = brief.Notes
-                }, new JsonSerializerOptions { WriteIndented = true });
+                }, McpJson);
                 break;
             }
             case "list_app_classification":
             {
-                var filter = args["filter"]?.GetValue<string>() ?? "untagged";
-                bool includePaths = args["include_paths"]?.GetValue<bool>() ?? false;
-                int days = args["days"]?.GetValue<int>() ?? 30;
+                var filter = (GetOptString(args, "filter") ?? "untagged").Trim().ToLowerInvariant();
+                if (filter is not ("untagged" or "all" or "manual" or "ignored"))
+                    throw new InvalidParamsException($"Invalid parameter 'filter': '{filter}'. Expected one of: untagged, all, manual, ignored.");
+
+                bool includePaths = GetOptBool(args, "include_paths", false);
+                int days = GetOptInt(args, "days", 30);
                 var payload = _archive.BuildAgentClassificationPayload(filter, includePaths, days);
-                text = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+                text = JsonSerializer.Serialize(payload, McpJson);
                 break;
             }
             case "apply_app_classification":
             {
-                using var doc = JsonDocument.Parse(args.ToJsonString());
+                if (args.TryGetPropertyValue("rules", out var rulesNode) && rulesNode != null && rulesNode is not JsonArray)
+                    throw new InvalidParamsException("Invalid parameter 'rules': expected array.");
+                if (args.TryGetPropertyValue("path_rules", out var prNode) && prNode != null && prNode is not JsonArray)
+                    throw new InvalidParamsException("Invalid parameter 'path_rules': expected array.");
+                _ = GetOptBool(args, "replace_existing", false);
+
+                using var doc = JsonDocument.Parse(args.ToJsonString(McpJson));
                 var result = _archive.ApplyAgentClassification(doc.RootElement);
-                text = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
+                text = JsonSerializer.Serialize(result, McpJson);
                 break;
             }
             default:
@@ -463,7 +526,7 @@ public sealed class McpStdioServer
         ["jsonrpc"] = "2.0",
         ["id"] = idNode.DeepClone(),
         ["result"] = result
-    }.ToJsonString();
+    }.ToJsonString(McpJson);
 
     private static string Err(JsonNode idNode, int code, string message) => new JsonObject
     {
@@ -474,5 +537,5 @@ public sealed class McpStdioServer
             ["code"] = code,
             ["message"] = message
         }
-    }.ToJsonString();
+    }.ToJsonString(McpJson);
 }
