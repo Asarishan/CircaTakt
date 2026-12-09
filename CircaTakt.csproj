@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
+    <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
     <AssemblyName>CircaTakt</AssemblyName>
     <RootNamespace>CircaTakt</RootNamespace>
     <Version>0.4.0</Version>
