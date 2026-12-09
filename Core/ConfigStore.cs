@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.Win32;
-using TimeGrid.Models;
+using CircaTakt.Models;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
 /// 便携数据目录、配置持久化、常见软件预设库及开机自启注册表管理。
@@ -17,7 +17,8 @@ public sealed class ConfigStore
     };
 
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AutoStartName = "TimeGrid";
+    private const string AutoStartName = "CircaTakt";
+    private const string LegacyAutoStartName = "TimeGrid";
 
     public string BaseDir { get; }
     public string DefaultDataDir { get; }
@@ -86,21 +87,22 @@ public sealed class ConfigStore
 
     /// <summary>
     /// 规范化用户指定的存储位置：
-    /// 除非目标目录本身已是 TimeGrid 数据目录（目录名为 TimeGridData 或已含 config.json），
-    /// 否则自动在其下创建专属子目录 TimeGridData，避免散落文件污染非空文件夹。
+    /// 除非目标目录本身已是 CircaTakt 数据目录（目录名为 CircaTaktData / 兼容旧名 TimeGridData 或已含 config.json），
+    /// 否则自动在其下创建专属子目录 CircaTaktData，避免散落文件污染非空文件夹。
     /// </summary>
     public static string NormalizeCustomDataDir(string selectedPath)
     {
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selectedPath.Trim()));
         var folderName = Path.GetFileName(full);
-        bool isDedicatedName = string.Equals(folderName, "TimeGridData", StringComparison.OrdinalIgnoreCase);
-        bool alreadyTimeGridDir = File.Exists(Path.Combine(full, "config.json"))
+        bool isDedicatedName = string.Equals(folderName, "CircaTaktData", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(folderName, "TimeGridData", StringComparison.OrdinalIgnoreCase);
+        bool alreadyDataDir = File.Exists(Path.Combine(full, "config.json"))
             && Directory.Exists(Path.Combine(full, "logs"));
 
-        if (isDedicatedName || alreadyTimeGridDir)
+        if (isDedicatedName || alreadyDataDir)
             return full;
 
-        return Path.Combine(full, "TimeGridData");
+        return Path.Combine(full, "CircaTaktData");
     }
 
     /// <summary>
@@ -389,6 +391,23 @@ public sealed class ConfigStore
             ["vlc.exe"] = "chat"
         };
 
+    public static bool ResolveIsDark(string? theme)
+    {
+        if (string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(theme, "system", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", false);
+                var val = key?.GetValue("AppsUseLightTheme");
+                if (val is int i) return i == 0;
+            }
+            catch { }
+        }
+        return true;
+    }
+
     public static bool ReadAutoStartStatus()
     {
         try
@@ -415,11 +434,13 @@ public sealed class ConfigStore
                 if (!string.IsNullOrWhiteSpace(exePath))
                 {
                     key.SetValue(AutoStartName, $"\"{exePath}\" --minimized");
+                    key.DeleteValue(LegacyAutoStartName, false);
                 }
             }
             else
             {
                 key.DeleteValue(AutoStartName, false);
+                key.DeleteValue(LegacyAutoStartName, false);
             }
         }
         catch

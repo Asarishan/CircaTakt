@@ -2,16 +2,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
-/// 内置 stdio MCP Server（通过 TimeGrid.exe --mcp 启动）。
+/// 内置 stdio MCP Server（通过 CircaTakt.exe --mcp 启动）。
 /// 绝不启动 GUI、不抢占单实例互斥锁、绝不暴露原始 JSONL 流水；
 /// 对外提供 4 个只读节律查询工具 + 2 个软件分类整理工具（仅操作可逆的 config.json 分类规则），供外部伴随 Agent 直连。
 /// </summary>
 public sealed class McpStdioServer
 {
-    private const string ServerName = "timegrid";
+    private const string ServerName = "circatakt";
     private const string ServerVersion = "0.4.0";
     private const string ProtocolVersion = "2024-11-05";
 
@@ -212,7 +212,7 @@ public sealed class McpStdioServer
         new JsonObject
         {
             ["name"] = "list_app_classification",
-            ["description"] = "List apps recorded by TimeGrid along with available category tags, existing path rules, and optional non-mandatory classification hints so a companion agent can help organize app categories.",
+            ["description"] = "List apps recorded by CircaTakt along with available category tags, existing path rules, and optional non-mandatory classification hints so a companion agent can help organize app categories.",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",

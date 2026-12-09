@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>TimeGrid</title>
+<title>CircaTakt</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='8' y='8' width='240' height='240' rx='56' fill='%2316181E'/%3E%3Cpath d='M60 118 Q52 74 62 46 Q92 50 112 78Z' fill='%23323745'/%3E%3Cpath d='M196 118 Q204 74 194 46 Q164 50 144 78Z' fill='%23323745'/%3E%3Ccircle cx='128' cy='138' r='74' fill='%2314151A'/%3E%3Cg fill='none' stroke-width='16' stroke-linecap='round'%3E%3Cpath d='M54.55 128.98 A74 74 0 0 1 118.98 64.55' stroke='%230A84FF'/%3E%3Cpath d='M137.02 64.55 A74 74 0 0 1 201.45 128.98' stroke='%23F25C54'/%3E%3Cpath d='M201.45 147.02 A74 74 0 0 1 137.02 211.45' stroke='%2330D158'/%3E%3Cpath d='M118.98 211.45 A74 74 0 0 1 54.55 147.02' stroke='%23FF9F0A'/%3E%3C/g%3E%3Cpath d='M128 96 C128 128.5 137.5 138 170 138 C137.5 138 128 147.5 128 180 C128 147.5 118.5 138 86 138 C118.5 138 128 128.5 128 96Z' fill='%23F4F8FF'/%3E%3C/svg%3E" />
 <style>
   :root {
@@ -1642,7 +1642,7 @@
           <path d="M 128 96 C 128 128.5, 137.5 138, 170 138 C 137.5 138, 128 147.5, 128 180 C 128 147.5, 118.5 138, 86 138 C 118.5 138, 128 128.5, 128 96 Z" fill="url(#tgStarG)"/>
         </svg>
       </div>
-      <span class="brand-name">TimeGrid</span>
+      <span class="brand-name">CircaTakt</span>
     </div>
 
     <nav class="nav">
@@ -1899,6 +1899,7 @@
           <div class="set-row">
             <div class="set-name">外观</div>
             <select id="set-theme">
+              <option value="system">跟随系统</option>
               <option value="dark">深色</option>
               <option value="light">浅色</option>
             </select>
@@ -1989,7 +1990,7 @@
         <div class="set-card">
           <div class="set-row">
             <div>
-              <div class="set-name">TimeGrid<span id="about-ver" class="ver-pill num">v0.3.0</span></div>
+              <div class="set-name">CircaTakt<span id="about-ver" class="ver-pill num">v0.4.0</span></div>
               <div id="update-status" class="set-hint">纯本地运行，仅在手动点击检查时访问更新源</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -2002,7 +2003,7 @@
               <div class="set-name">更新源仓库</div>
               <div class="set-hint">GitHub 仓库（格式 owner/repo），留空时不发起任何网络请求</div>
             </div>
-            <input id="set-update-repo" type="text" placeholder="例如 username/TimeGrid" style="width:210px" />
+            <input id="set-update-repo" type="text" placeholder="例如 username/CircaTakt" style="width:210px" />
           </div>
         </div>
 
@@ -2078,7 +2079,7 @@
       <button class="icon-btn" onclick="closeModals()">✕</button>
     </div>
     <div class="caption" style="margin-bottom:12px">
-      TimeGrid 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 4 个只读复盘工具（<code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>，仅修改可逆规则）。写入 Claude Code、Cursor 或 Antigravity 配置即可直连：
+      CircaTakt 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 4 个只读复盘工具（<code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>，仅修改可逆规则）。写入 Claude Code、Cursor 或 Antigravity 配置即可直连：
     </div>
     <div id="mcp-json-box" class="code-box"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px">
@@ -2350,7 +2351,9 @@
     state.status = st;
     state.report = rep;
     const qsTheme = new URLSearchParams(location.search).get('theme');
-    const theme = (qsTheme === 'light' || qsTheme === 'dark') ? qsTheme : (cfg.theme === 'light' ? 'light' : 'dark');
+    const sysPref = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    const pref = (qsTheme === 'light' || qsTheme === 'dark' || qsTheme === 'system') ? qsTheme : (cfg.theme || 'dark');
+    const theme = pref === 'system' ? sysPref : (pref === 'light' ? 'light' : 'dark');
     document.documentElement.dataset.theme = theme;
     postHost({ cmd: 'theme', value: theme });
 
@@ -4774,7 +4777,7 @@
 
   async function renderSettings() {
     const c = state.config; if (!c) return;
-    $('set-theme').value = c.theme === 'light' ? 'light' : 'dark';
+    $('set-theme').value = (c.theme === 'light' || c.theme === 'system') ? c.theme : 'dark';
     $('set-ambient-bg').checked = c.ambient_clock_bg !== false;
     $('set-autostart').checked = !!c.auto_start;
     $('set-close-tray').checked = c.close_to_tray !== false;
@@ -5170,11 +5173,11 @@
   }
 
   function openMcpModal() {
-    const exe = (state.status?.exe_path || 'TimeGrid.exe').replace(/\\/g, '\\\\');
+    const exe = (state.status?.exe_path || 'CircaTakt.exe').replace(/\\/g, '\\\\');
     const cfgJson = JSON.stringify({
       mcpServers: {
-        timegrid: {
-          command: state.status?.exe_path || 'TimeGrid.exe',
+        circatakt: {
+          command: state.status?.exe_path || 'CircaTakt.exe',
           args: ['--mcp']
         }
       }
@@ -5365,6 +5368,14 @@
   $('proc-search').oninput = e => { state.procSearch = e.target.value; renderProcessList(); };
 
   $('set-theme').onchange = e => savePatch({ theme: e.target.value });
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+      if (state.config?.theme === 'system') {
+        renderChrome();
+        if (state.tab === 'overview' && state.report) renderOverview();
+      }
+    });
+  }
   $('set-ambient-bg').onchange = e => savePatch({ ambient_clock_bg: e.target.checked });
   $('set-autostart').onchange = e => savePatch({ auto_start: e.target.checked });
   $('set-close-tray').onchange = e => savePatch({ close_to_tray: e.target.checked });

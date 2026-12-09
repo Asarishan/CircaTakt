@@ -3,15 +3,21 @@ bin/
 obj/
 dist/
 
-# Local user data (never commit personal logs/config)
+# Local user data & exports (never commit personal logs, config, or generated reports)
 data/
 storage.json
+*.jsonl
+*.pdf
+*.zip
+*.tar.gz
 
-# Temporary / side experiments (kept locally, excluded from Win main repo)
+# Side experiments kept locally outside Windows main repo
 linux/
 
 # IDE & OS
 .vs/
+.vscode/
+.webview2/
 *.user
 *.suo
 __pycache__/

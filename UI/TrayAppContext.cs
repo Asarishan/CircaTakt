@@ -1,9 +1,9 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
-using TimeGrid.Core;
+using CircaTakt.Core;
 
-namespace TimeGrid.UI;
+namespace CircaTakt.UI;
 
 /// <summary>
 /// Windows 11 Fluent 风格自绘托盘菜单渲染器，与主界面深/浅色外观实时同步。
@@ -142,9 +142,9 @@ public sealed class TrayAppContext : ApplicationContext
         _store = store;
         _tracker = tracker;
         _server = server;
-        _activeIcon = TimeGridIconRenderer.CreateTrayIcon(paused: false, size: 32);
-        _pausedIcon = TimeGridIconRenderer.CreateTrayIcon(paused: true, size: 32);
-        _windowIcon = TimeGridIconRenderer.CreateTrayIcon(paused: false, size: 64);
+        _activeIcon = CircaTaktIconRenderer.CreateTrayIcon(paused: false, size: 32);
+        _pausedIcon = CircaTaktIconRenderer.CreateTrayIcon(paused: true, size: 32);
+        _windowIcon = CircaTaktIconRenderer.CreateTrayIcon(paused: false, size: 64);
 
         // 轻量隐藏 UI 派发锚点：即使主窗口与 WebView2 完全释放，托盘线程调度依旧安全可用
         _uiDispatcher = new Control();
@@ -153,7 +153,7 @@ public sealed class TrayAppContext : ApplicationContext
         server.FolderPickerHandler = PickFolderSafe;
         server.RenderPdfHandler = RenderPdfSafeAsync;
 
-        _menuRenderer = new FluentMenuRenderer { IsDark = _store.Snapshot().Theme != "light" };
+        _menuRenderer = new FluentMenuRenderer { IsDark = ConfigStore.ResolveIsDark(_store.Snapshot().Theme) };
         _menu = new ContextMenuStrip
         {
             Renderer = _menuRenderer,
@@ -162,9 +162,9 @@ public sealed class TrayAppContext : ApplicationContext
             Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular)
         };
 
-        var openItem = CreateMenuItem("打开 TimeGrid", "open", (_, _) => ShowMainWindow());
+        var openItem = CreateMenuItem("打开 CircaTakt", "open", (_, _) => ShowMainWindow());
         _pauseItem = CreateMenuItem("暂停记录", "pause", (_, _) => _tracker.TogglePaused());
-        var exitItem = CreateMenuItem("退出 TimeGrid", "exit", (_, _) => ExitApp());
+        var exitItem = CreateMenuItem("退出 CircaTakt", "exit", (_, _) => ExitApp());
 
         _menu.Items.Add(openItem);
         _menu.Items.Add(_pauseItem);
@@ -177,7 +177,7 @@ public sealed class TrayAppContext : ApplicationContext
         _trayIcon = new NotifyIcon
         {
             Icon = _activeIcon,
-            Text = "TimeGrid · 正在记录",
+            Text = "CircaTakt · 正在记录",
             ContextMenuStrip = _menu,
             Visible = true
         };
@@ -234,7 +234,7 @@ public sealed class TrayAppContext : ApplicationContext
             }
             using var dlg = new FolderBrowserDialog
             {
-                Description = "选择存储位置（将自动在所选文件夹内创建 TimeGridData 专属子目录）",
+                Description = "选择存储位置（将自动在所选文件夹内创建 CircaTaktData 专属子目录）",
                 UseDescriptionForTitle = true,
                 ShowNewFolderButton = true,
                 InitialDirectory = Directory.Exists(initialDir) ? initialDir : _store.DefaultDataDir
@@ -266,7 +266,7 @@ public sealed class TrayAppContext : ApplicationContext
 
     private void ApplyMenuTheme()
     {
-        bool dark = _store.Snapshot().Theme != "light";
+        bool dark = ConfigStore.ResolveIsDark(_store.Snapshot().Theme);
         _menuRenderer.IsDark = dark;
         _menu.BackColor = dark ? Color.FromArgb(44, 44, 44) : Color.FromArgb(249, 249, 249);
         ApplyMenuDwm();
@@ -309,7 +309,7 @@ public sealed class TrayAppContext : ApplicationContext
                     bool paused = _tracker.IsPaused;
                     _trayIcon.Icon = paused ? _pausedIcon : _activeIcon;
                     var live = paused ? "已暂停" : (string.IsNullOrEmpty(_tracker.LiveProcess) ? "记录中" : _tracker.LiveProcess);
-                    var tip = $"TimeGrid · {live}";
+                    var tip = $"CircaTakt · {live}";
                     _trayIcon.Text = tip.Length > 63 ? tip[..63] : tip;
                     _pauseItem.Text = paused ? "恢复记录" : "暂停记录";
                     _pauseItem.Tag = paused ? "resume" : "pause";

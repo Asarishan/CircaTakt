@@ -1,11 +1,11 @@
-using TimeGrid.Core;
-using TimeGrid.UI;
+using CircaTakt.Core;
+using CircaTakt.UI;
 
-namespace TimeGrid;
+namespace CircaTakt;
 
 internal static class Program
 {
-    private const string SingleInstanceMutexName = "Local\\TimeGrid_SingleInstance_Mutex_v1";
+    private const string SingleInstanceMutexName = "Local\\CircaTakt_SingleInstance_Mutex_v1";
 
     [STAThread]
     private static void Main(string[] args)
@@ -14,7 +14,7 @@ internal static class Program
         {
             if (string.Equals(args[i], "--export-ico", StringComparison.OrdinalIgnoreCase))
             {
-                TimeGridIconRenderer.SaveMultiResolutionIco(args[i + 1]);
+                CircaTaktIconRenderer.SaveMultiResolutionIco(args[i + 1]);
                 return;
             }
         }
@@ -43,8 +43,8 @@ internal static class Program
         if (!isFirstInstance && !headless)
         {
             MessageBox.Show(
-                "TimeGrid 已在后台运行，请点击右下角系统托盘图标打开主界面。",
-                "TimeGrid",
+                "CircaTakt 已在后台运行，请点击右下角系统托盘图标打开主界面。",
+                "CircaTakt",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
             return;

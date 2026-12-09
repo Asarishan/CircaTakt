@@ -1,7 +1,7 @@
 using System.Text.Json;
-using TimeGrid.Models;
+using CircaTakt.Models;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
 /// 后台采样引擎：每 N 秒记录前台客观事实（exe + 路径 + 并行可见进程），

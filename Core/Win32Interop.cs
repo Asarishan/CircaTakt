@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
 /// 纯 Win32 API 封装：仅采集前台/可见 GUI 进程名、完整安装路径与系统空闲时间。

@@ -1,82 +1,114 @@
 <p align="left">
-  <img src="Assets/timegrid-icon.svg" width="56" height="56" alt="TimeGrid Icon" />
+  <img src="Assets/circatakt-icon.svg" width="56" height="56" alt="CircaTakt" />
 </p>
 
-# TimeGrid
+# CircaTakt
 
-> **Windows 零内容隐私个人时间遥测与 AI 节律底座**  
-> Zero-Title Personal Telemetry & AI Rhythm Base for Windows
+Windows 下的纯本地桌面时间记录与个人节律复盘工具。
 
-TimeGrid 是一款面向**个人理智复盘**的纯本地桌面时间分析工具。从操作系统 API 调用层彻底拒绝采集窗口标题、URL、截屏与按键——因此你的周期复盘简报**无需任何事后脱敏**，即可安全、直接地交由 Claude / Gemini / Cursor / Claude Code 等 AI 助手进行深度作息与专注诊断。
+只记录进程名与停留时长，**不采集窗口标题、URL、截屏或按键**；内置免编译 `stdio` MCP 服务与单页总结报告，方便直接接入你正在使用的 AI Agent（Claude Code / Cursor / Antigravity 等）做个人作息复盘，而无需事后脱敏。
 
-> 明确边界：TimeGrid 仅用于个人自我复盘，**绝不做员工考勤监控、隐蔽进程或后台静默联网**。
-
----
-
-## 核心特性
-
-### 1. 源头零内容隐私（可 10 分钟审计的采集层）
-`Core/Win32Interop.cs` 仅调用以下 6 项只读 Win32 / .NET 接口，**自始至终未引入 `GetWindowText`、键盘钩子或任何屏幕截图 API**：
-- `GetForegroundWindow` / `EnumWindows` / `GetWindowTextLength`（仅用长度过滤无标题幽灵窗体，不读字符）
-- `QueryFullProcessImageName`（仅记录进程名与可执行路径）
-- `GetLastInputInfo`（空闲挂机判定）
-- `Process.GetProcesses`（可选的后台伴随软件会话开关监控，默认关闭）
-
-### 2. 并行可见窗口上下文裁决 & 事件溯源重算
-- 无需安装脆弱的浏览器插件：当你在编辑器写代码的同时开浏览器查文档，系统自动结合同屏可见窗口与冲突优先级动态裁决归属；
-- 底层只追加不可变 `logs/activity_YYYY-MM-DD.jsonl`（跨午夜 `00:00` 自动切分），支持按安装路径拆分同名程序，任何分类或规则调整瞬间回溯重算全周期图表；
-- 多日统计（`近 7 天` / `近一个月`）自动区分「已完成自然日日均」与「今日实时进度」，避免凌晨开机拉低均值。
-
-### 3. 冷静克制的原生 Win11 桌面体验
-- **极致轻量化**：`.NET 8` + 原生无边框 Win11 圆角窗体 + 内嵌单文件 WebView2（无外部 CDN），关闭窗口收进托盘时主动销毁 WebView2 渲染进程；
-- **今日表盘 & 单日聚焦滑窗**：纯平哑光倾斜 24 小时表盘（实时交互模拟光照 + 00:00 顺时针染色扫过 + 40/60 指针半盘特写），多日视图点击任意一天支持单柱/单行聚焦与弹性滑出时钟详情窗；
-- **统一磨砂粒子与空间转场**：今日页为随秒呼吸的磨砂三针粒子时钟，其余页面平滑散开为满屏磨砂微粒流光（支持轻柔鼠标推开与阻尼归位），全站高通透轻磨砂玻璃卡片。
-
-### 4. 「报告堆」双格式交付（人类看 PDF，AI 读 Markdown / MCP）
-点击「使用时间」右上角 **「总结」**，自动在 `data/reports/<folder>/` 生成独立报告文件夹：
-- **`report.pdf`**：通过内置 WebView2 离屏矢量排版生成编辑部风格 PDF，在 **「报告堆」** 标签页中点击卡片直接左侧聚焦 + 右侧纯净 PDF 阅览（配顶部月历胶囊日期筛选器）；
-- **`brief.md` & `meta.json`**：同目录同步产出 `500–900 Tokens` 高压缩零标题 AI 简报（含熬夜漂移、五时段热区、180s 防抖有效切窗、最长连续专注块、环比变化、个人一句话备注与静默节律基线对照），并自动刷新 `data/reports/latest.md` 供本地脚本直读。
+> **使用边界**：CircaTakt 仅用于个人自我复盘，不做员工考勤监控、无隐蔽进程、无后台静默联网。
 
 ---
 
-## 3 行配置直连 AI Agent（内置只读 `stdio` MCP）
+## 为什么做这个工具
 
-单文件 `TimeGrid.exe` 直接内置只读 MCP 服务端（免编译、不启界面、不抢托盘单实例锁、绝不暴露原始 JSONL 流水），将以下配置添加到 **Claude Code / Cursor / Claude Desktop / Antigravity** 即可：
+<!-- 这里留给你用自己的话写 2-3 句真实动机：比如为什么不想用全量录屏（占内存、隐私顾虑），也不想每天手动维护复杂正则，只想安安静静看清自己每天的时间轮廓、顺便交给自己的 Agent 复盘。 -->
+
+---
+
+## 界面预览
+
+<!-- 建议放 2-3 张你的实机截图（放在 docs/screenshots/ 目录）：
+1. 今日 24 小时表盘（深色磨砂）
+2. 近 7 天视图或报告堆单页 PDF 阅览
+3. （可选）关闭主窗收进托盘后的任务管理器内存占用实测图
+-->
+
+---
+
+## 它具体做什么 / 不做什么
+
+### 隐私边界（可直接审计）
+
+采集层全部集中在 [Core/Win32Interop.cs](Core/Win32Interop.cs)，只调用以下 6 个只读接口，从未引入 `GetWindowText`、键盘钩子或任何屏幕读取 API：
+
+| 接口 | 用途 |
+| :--- | :--- |
+| `GetForegroundWindow` | 获取当前前台窗口句柄 |
+| `EnumWindows` | 枚举同屏可见窗口，用于并行上下文归属判断 |
+| `GetWindowTextLength` | 仅检查标题长度以跳过无标题系统幽灵窗体，不读取任何字符 |
+| `QueryFullProcessImageName` | 获取进程名与可执行路径（支持按安装目录拆分同名程序） |
+| `GetLastInputInfo` | 判断是否离开电脑（空闲挂机不计入使用时长） |
+| `Process.GetProcesses` | 可选的后台伴随程序开关监控（如番茄钟/白噪音，默认关闭） |
+
+### 核心机制
+
+- **并行可见窗口上下文裁决**：不依赖浏览器扩展。打开浏览器查资料时，若同屏还开着代码编辑器等已分类软件，自动按优先级归入对应分类；
+- **事件溯源日志与实时重算**：底层仅追加不可变的按日 `data/logs/activity_YYYY-MM-DD.jsonl`（跨午夜 `00:00` 自动切分），不把分类写死在日志里；修改分类或路径规则后，所有历史图表即时重算；
+- **关闭窗口即释放前端渲染进程**：主界面使用原生无边框 Win11 窗体承载系统自带 Edge WebView2，关闭窗口收进托盘时主动销毁 WebView2 进程，仅留轻量托盘后台采样；
+- **「报告堆」双格式交付**：点击「总结」自动为该周期生成独立文件夹（`data/reports/<id>/`）：
+  - `report.pdf`：跟随当前深/浅色主题的离屏矢量排版单页 A4 报告（含每日柱状分布、极坐标玫瑰时段图与常用 Top 5），软件内无工具栏直接整页阅览；
+  - `brief.md` & `meta.json`：500–900 Tokens 零窗口标题摘要（同步更新 `data/reports/latest.md` 供本地脚本直读）。
+
+---
+
+## 接入外部 Agent（内置 `stdio` MCP）
+
+单文件 `CircaTakt.exe` 直接内置 `stdio` MCP 服务端——无需额外编译，运行时不启动 GUI、不抢托盘单实例锁、不暴露原始 JSONL 流水。将下面 3 行加入 Claude Code / Cursor / Claude Desktop / Antigravity 的 MCP 配置即可：
 
 ```json
 {
   "mcpServers": {
-    "timegrid": {
-      "command": "C:\\Path\\To\\TimeGrid.exe",
+    "circatakt": {
+      "command": "C:\\Path\\To\\CircaTakt.exe",
       "args": ["--mcp"]
     }
   }
 }
 ```
 
-内置 6 个预聚合工具（绝不暴露原始日志与窗口标题）：
-- `get_rhythm_brief(range, exclude_incomplete_today?, format?)` — 获取高压缩零标题周期简报
-- `get_day_slices(date, format?)` — 获取指定日期 5 分钟级分类时间切片
-- `get_app_breakdown(range, tag_id?, top_n?)` — 获取高频软件排行与后台伴随会话
-- `get_rhythm_goals_gap(range)` — 对照静默个人目标与每日备注
-- `list_app_classification(filter?, include_paths?, days?)` — 读取软件分类状态与非强制参考提示，方便伴随 Agent 协助整理分类
-- `apply_app_classification(rules, path_rules?, replace_existing?)` — 批量写入可逆的 `config.json` 分类/路径规则（历史图表实时自动重算，绝不修改原始日志）
+提供的 6 个工具：
+
+| 工具名 | 权限 | 说明 |
+| :--- | :--- | :--- |
+| `get_rhythm_brief` | 只读 | 获取高压缩零标题周期简报（含已完成日均值、熬夜天数、五时段分布、专注块、切窗数） |
+| `get_day_slices` | 只读 | 获取指定日期 5 分钟级分类时间切片 |
+| `get_app_breakdown` | 只读 | 获取按分类过滤的应用排行与后台伴随会话 |
+| `get_rhythm_goals_gap` | 只读 | 对照静默设定的个人基线与每日一句话备注 |
+| `list_app_classification` | 只读 | 读取未分类/全部软件列表与非强制分类提示（默认不暴露本机路径） |
+| `apply_app_classification` | 仅改规则 | 批量写入可逆的 `config.json` 分类与路径规则（不碰原始日志，运行中界面自动热生效） |
 
 ---
 
-## 本地构建
+## 安装与从源码构建
 
-环境要求：Windows 10/11 + [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)（运行时依赖系统内置 Edge WebView2 Runtime）。
+### 直接使用
+
+前往 [Releases](../../releases) 下载最新 `CircaTakt-Win-x64-*.zip`，解压后直接运行 `CircaTakt.exe`（便携绿色版，所有数据默认存于同级 `data/` 目录，删除目录即彻底卸载）。
+
+运行依赖：Windows 10/11、[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 与系统内置 Edge WebView2 Runtime。
+
+### 本地复现构建
 
 ```powershell
-# 构建单文件便携版（需本机已装 .NET 8 Desktop Runtime）
-dotnet publish -c Release -r win-x64 --self-contained false `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None `
-  -o dist/portable-lite
+# 环境：Windows 10/11 + .NET 8 SDK
+./build_portable.ps1
 ```
 
-> Linux 用户（Wayland / X11：Hyprland / Sway / Niri / KDE / GNOME / X11）可使用仓库中的纯 Python 3 零依赖版 `TimeGrid-Linux`。
+产物输出至 `dist/portable-lite/CircaTakt.exe`。每次发布 Tag 均由 [GitHub Actions](.github/workflows/release.yml) 在云端干净环境自动构建并附带 `SHA256SUMS.txt`。
 
-## 设计规范
+---
 
-界面美学、交互红线与版本演进记录详见 [DESIGN.md](DESIGN.md)。
+## 已知局限与开发说明
+
+- **单开浏览器语义盲区**：在不借助窗口标题和浏览器插件的前提下，如果全屏只开一个浏览器且没有其他同屏软件，工具无法区分你在查论文还是刷视频。目前的软性解法是在「报告堆 → 备注与基线」里写一句可选的当日备注，不强制、不弹窗打扰。
+- **平台范围**：当前主线仅面向 Windows 10/11（依赖 Win32 API 与 WebView2）。
+- **关于开发方式**：本项目为个人日常自用驱动，架构决策、隐私边界、视觉交互与真实数据验收由作者主导，具体代码实现过程中大量借助了 AI 辅助编程。核心采集与统计逻辑体量克制，欢迎直接阅读源码审计或提交改进。
+
+---
+
+## 许可协议
+
+基于 [MIT License](LICENSE) 开源。设计规范与交互细则见 [DESIGN.md](DESIGN.md)。

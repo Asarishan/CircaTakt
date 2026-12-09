@@ -8,9 +8,9 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
-using TimeGrid.Models;
+using CircaTakt.Models;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
 /// 纯本机环回 (127.0.0.1) 轻量 HTTP 服务，负责提供内嵌的结构主义 UI 与本地配置/统计 REST API。
@@ -70,7 +70,7 @@ public sealed class LocalServer : IDisposable
     private static byte[] LoadEmbeddedIndexHtml()
     {
         var asm = Assembly.GetExecutingAssembly();
-        const string resName = "TimeGrid.UI.WebAssets.index.html";
+        const string resName = "CircaTakt.UI.WebAssets.index.html";
         using var stream = asm.GetManifestResourceStream(resName);
         if (stream != null)
         {
@@ -83,7 +83,7 @@ public sealed class LocalServer : IDisposable
         if (File.Exists(diskPath))
             return File.ReadAllBytes(diskPath);
 
-        return Encoding.UTF8.GetBytes("<html><body><h1>TimeGrid UI resource missing</h1></body></html>");
+        return Encoding.UTF8.GetBytes("<html><body><h1>CircaTakt UI resource missing</h1></body></html>");
     }
 
     private async Task ServeLoopAsync(CancellationToken ct)
@@ -225,7 +225,7 @@ public sealed class LocalServer : IDisposable
                 try
                 {
                     using var reqMsg = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repo}/releases/latest");
-                    reqMsg.Headers.TryAddWithoutValidation("User-Agent", $"TimeGrid/{AppVersion}");
+                    reqMsg.Headers.TryAddWithoutValidation("User-Agent", $"CircaTakt/{AppVersion}");
                     reqMsg.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
                     using var resp = await UpdateHttp.SendAsync(reqMsg);
                     if (!resp.IsSuccessStatusCode)
@@ -359,7 +359,11 @@ public sealed class LocalServer : IDisposable
                     if (patch.TryGetProperty("ambient_clock_bg", out var v11)) cfg.AmbientClockBg = v11.GetBoolean();
                     if (patch.TryGetProperty("enable_lifecycle_monitor", out var v9)) cfg.EnableLifecycleMonitor = v9.GetBoolean();
                     if (patch.TryGetProperty("update_repo", out var v10) && v10.ValueKind == JsonValueKind.String) cfg.UpdateRepo = v10.GetString()?.Trim() ?? "";
-                    if (patch.TryGetProperty("theme", out var v7)) cfg.Theme = v7.GetString() == "dark" ? "dark" : "light";
+                    if (patch.TryGetProperty("theme", out var v7))
+                    {
+                        var th = v7.GetString()?.Trim().ToLowerInvariant();
+                        cfg.Theme = th is "light" or "system" ? th : "dark";
+                    }
                     if (patch.TryGetProperty("rhythm_goals", out var rgEl) && rgEl.ValueKind == JsonValueKind.Object)
                     {
                         cfg.RhythmGoals ??= new RhythmGoals();

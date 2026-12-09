@@ -1,6 +1,6 @@
-using TimeGrid.Models;
+using CircaTakt.Models;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
 /// 三层优先级动态归类引擎：

@@ -3,14 +3,13 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-namespace TimeGrid.UI;
+namespace CircaTakt.UI;
 
 /// <summary>
-/// TimeGrid 新版图标（第一版：深底四色断环表盘 + 极简猫耳 + Gemini 四角星）
-/// 纯 GDI+ 矢量绘制，零外部图片依赖，可直接替换 TrayAppContext.cs 中的 CreateSoftGridIcon，
-/// 也可导出多分辨率 .ico 作为 .exe 应用图标。
+/// CircaTakt 应用图标矢量渲染器（深底四色断环表盘 + 极简猫耳 + 中心四角星）。
+/// 纯 GDI+ 矢量绘制，零外部图片依赖，同时支持托盘小尺寸锐利加粗与多分辨率 .ico 导出。
 /// </summary>
-public static class TimeGridIconRenderer
+public static class CircaTaktIconRenderer
 {
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);

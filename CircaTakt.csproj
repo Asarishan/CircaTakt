@@ -5,11 +5,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>TimeGrid</AssemblyName>
-    <RootNamespace>TimeGrid</RootNamespace>
+    <Deterministic>true</Deterministic>
+    <AssemblyName>CircaTakt</AssemblyName>
+    <RootNamespace>CircaTakt</RootNamespace>
     <Version>0.4.0</Version>
-    <ApplicationIcon>Assets\TimeGrid.ico</ApplicationIcon>
-    <Description>TimeGrid - Windows 零内容隐私个人时间遥测与 AI 节律底座</Description>
+    <ApplicationIcon>Assets\CircaTakt.ico</ApplicationIcon>
+    <Description>CircaTakt - Local, zero-window-title personal time rhythm tracker and MCP server for Windows</Description>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +18,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="UI\WebAssets\index.html" LogicalName="TimeGrid.UI.WebAssets.index.html" />
+    <EmbeddedResource Include="UI\WebAssets\index.html" LogicalName="CircaTakt.UI.WebAssets.index.html" />
   </ItemGroup>
 </Project>

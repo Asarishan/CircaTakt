@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-using TimeGrid.Core;
+using CircaTakt.Core;
 
-namespace TimeGrid.UI;
+namespace CircaTakt.UI;
 
 /// <summary>
 /// 真正的无系统标题栏原生 Windows 11 窗体（Frameless + Win11 原生圆角 + DWM 柔阴影 + 8向缩放 + 标题栏原生拖拽）。
@@ -54,7 +54,7 @@ public sealed class MainWindow : Form
         _store = store;
         _server = server;
 
-        Text = "TimeGrid";
+        Text = "CircaTakt";
         Icon = (Icon)appIcon.Clone();
         FormBorderStyle = FormBorderStyle.None;
         if (initialBounds.HasValue && initialBounds.Value.Width >= 820 && initialBounds.Value.Height >= 560)
@@ -70,7 +70,7 @@ public sealed class MainWindow : Form
         MinimumSize = new Size(820, 560);
         DoubleBuffered = true;
 
-        bool isDark = _store.Snapshot().Theme != "light";
+        bool isDark = ConfigStore.ResolveIsDark(_store.Snapshot().Theme);
         BackColor = isDark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251);
 
         // 留 1px 边距供无边框窗体边缘缩放和圆角裁切更干净
@@ -101,7 +101,7 @@ public sealed class MainWindow : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        ApplyDwmChrome(_store.Snapshot().Theme != "light");
+        ApplyDwmChrome(ConfigStore.ResolveIsDark(_store.Snapshot().Theme));
     }
 
     private void ApplyDwmChrome(bool dark)
@@ -146,7 +146,7 @@ public sealed class MainWindow : Form
         {
             MessageBox.Show(
                 $"初始化内置窗口失败（请确认已安装 Edge WebView2 Runtime）：\n{ex.Message}\n\n将改用系统默认浏览器打开。",
-                "TimeGrid",
+                "CircaTakt",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_server.BaseUrl) { UseShellExecute = true });
@@ -277,10 +277,10 @@ public sealed class MainWindow : Form
                 var ps = _webViewEnv.CreatePrintSettings();
                 ps.ShouldPrintBackgrounds = true;
                 ps.ShouldPrintHeaderAndFooter = false;
-                ps.MarginTop = 0.25;
-                ps.MarginBottom = 0.25;
-                ps.MarginLeft = 0.25;
-                ps.MarginRight = 0.25;
+                ps.MarginTop = 0;
+                ps.MarginBottom = 0;
+                ps.MarginLeft = 0;
+                ps.MarginRight = 0;
 
                 bool ok = await offscreen.CoreWebView2.PrintToPdfAsync(pdfPath, ps);
                 tcs.TrySetResult(ok && File.Exists(pdfPath));
@@ -310,7 +310,7 @@ public sealed class MainWindow : Form
         {
             using var dlg = new FolderBrowserDialog
             {
-                Description = "选择存储位置（将自动在所选文件夹内创建 TimeGridData 专属子目录）",
+                Description = "选择存储位置（将自动在所选文件夹内创建 CircaTaktData 专属子目录）",
                 UseDescriptionForTitle = true,
                 ShowNewFolderButton = true,
                 InitialDirectory = Directory.Exists(initialDir) ? initialDir : _store.DefaultDataDir

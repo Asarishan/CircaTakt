@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace TimeGrid.Models;
+namespace CircaTakt.Models;
 
 /// <summary>
 /// 底层采集记录：只记录客观事实（进程、路径、并行上下文），不写死分类标签，
@@ -136,7 +136,7 @@ public sealed class AppConfig
     public List<LifecycleWatchRule> LifecycleApps { get; set; } = new();
 
     /// <summary>
-    /// 可选：GitHub 仓库（如 owner/TimeGrid），仅在用户手动点击“检查更新”时查询 Releases。
+    /// 可选：GitHub 仓库（如 owner/CircaTakt），仅在用户手动点击“检查更新”时查询 Releases。
     /// </summary>
     [JsonPropertyName("update_repo")]
     public string UpdateRepo { get; set; } = "";
@@ -176,7 +176,7 @@ public sealed class AppConfig
         "TextInputHost.exe", "LockApp.exe", "SystemSettings.exe", "Taskmgr.exe",
         "dwm.exe", "csrss.exe", "conhost.exe", "sihost.exe", "ctfmon.exe",
         "dllhost.exe", "RuntimeBroker.exe", "WidgetService.exe", "Widgets.exe",
-        "TimeGrid.exe"
+        "CircaTakt.exe", "TimeGrid.exe"
     };
 }
 

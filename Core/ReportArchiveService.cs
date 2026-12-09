@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using TimeGrid.Models;
+using CircaTakt.Models;
 
-namespace TimeGrid.Core;
+namespace CircaTakt.Core;
 
 /// <summary>
 /// 报告堆与 AI 简报引擎：
@@ -402,7 +402,7 @@ public sealed class ReportArchiveService
     private static string RenderCompactAiMarkdown(AiBriefDto b, Dictionary<string, TagDef> tagMap)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"# TimeGrid 使用总结 · {b.Title}");
+        sb.AppendLine($"# CircaTakt 使用总结 · {b.Title}");
         sb.AppendLine($"> 隐私说明：仅记录进程时长，无窗口标题、URL 或截屏 | 生成于 {b.GeneratedAt}");
         sb.AppendLine();
         sb.AppendLine("## 1. 核心数据");
@@ -537,14 +537,14 @@ public sealed class ReportArchiveService
         var tagDesc = string.Join("、", tagsList.Select(t => $"{t.name}({t.id})"));
         var untaggedPreview = inv.Where(x => x.Source == "untagged" && !x.IsBrowser).Take(25).ToList();
         var promptSb = new StringBuilder();
-        promptSb.AppendLine("请帮我整理一下 TimeGrid 的软件分类。");
+        promptSb.AppendLine("请帮我整理一下 CircaTakt 的软件分类。");
         promptSb.AppendLine();
         promptSb.AppendLine($"我现有的分类标签：{tagDesc}；此外还可设为 __auto__（恢复自动/浏览器随同屏归属）或 __ignore__（忽略）。");
         promptSb.AppendLine("参考提示（非强制，按你对我的了解灵活判断即可）：");
         promptSb.AppendLine("- 浏览器通常保持 __auto__（随同屏其他软件归属）；启动器/更新器/系统组件可设为 __ignore__；");
         promptSb.AppendLine("- 如果有拿不准或可能和常识不一样的软件（比如我用来兼职或测试的游戏/工具），先列出方案问我确认，再执行修改。");
         promptSb.AppendLine();
-        promptSb.AppendLine("如果你已接入 TimeGrid MCP：直接调用 `list_app_classification` 查看待整理列表，确认后调用 `apply_app_classification` 批量写入即可。");
+        promptSb.AppendLine("如果你已接入 CircaTakt MCP：直接调用 `list_app_classification` 查看待整理列表，确认后调用 `apply_app_classification` 批量写入即可。");
         if (untaggedPreview.Count > 0)
         {
             promptSb.AppendLine("如果未接入 MCP，以下是当前待整理的未分类软件（请按 JSON `{\"rules\":[{\"process\":\"xxx.exe\",\"tag_id\":\"...\"}]}` 返回给我导入）：");
@@ -741,9 +741,10 @@ public sealed class ReportArchiveService
             days_overview = rep.Days.Select(d => new { d.Day, d.Label, d.Wd, total_min = Math.Round(d.Totals.Values.Sum(), 1) }).ToList()
         };
 
+        bool isDark = ConfigStore.ResolveIsDark(cfg.Theme);
         File.WriteAllText(Path.Combine(dir, "brief.md"), brief.Markdown, Encoding.UTF8);
         File.WriteAllText(Path.Combine(dir, "meta.json"), JsonSerializer.Serialize(metaPayload, JsonPretty), Encoding.UTF8);
-        File.WriteAllText(Path.Combine(dir, "print.html"), RenderEditorialPrintHtml(brief, rep, cfg.Tags), Encoding.UTF8);
+        File.WriteAllText(Path.Combine(dir, "print.html"), RenderEditorialPrintHtml(brief, rep, cfg.Tags, isDark), Encoding.UTF8);
 
         // 同步维护根目录 latest.md / latest.json，方便外部脚本免遍历直接读取最新处理结果
         try
@@ -850,7 +851,7 @@ public sealed class ReportArchiveService
         var cfg = _store.Snapshot();
         var rep = _engine.BuildReport(range);
         var brief = BuildAiBrief(range, excludeIncompleteToday: true);
-        File.WriteAllText(htmlPath, RenderEditorialPrintHtml(brief, rep, cfg.Tags), Encoding.UTF8);
+        File.WriteAllText(htmlPath, RenderEditorialPrintHtml(brief, rep, cfg.Tags, ConfigStore.ResolveIsDark(cfg.Theme)), Encoding.UTF8);
         return htmlPath;
     }
 
@@ -886,7 +887,7 @@ public sealed class ReportArchiveService
 
     // ==================== 面向人类阅读的精简单页 A4 PDF 排版 ====================
 
-    public static string RenderEditorialPrintHtml(AiBriefDto b, DashboardReportDto rep, List<TagDef> tags)
+    public static string RenderEditorialPrintHtml(AiBriefDto b, DashboardReportDto rep, List<TagDef> tags, bool isDark = true)
     {
         var tagMap = tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
 
@@ -906,10 +907,10 @@ public sealed class ReportArchiveService
         }
 
         // 每日堆叠柱状 SVG（或单日 24 小时条带）
-        string chartSvg = BuildPrintChartSvg(rep, tags);
+        string chartSvg = BuildPrintChartSvg(rep, tags, isDark);
 
         // 24 小时极坐标玫瑰环图（按 5 个时段切分扇区，半径表示最常行为占该时段平均百分比；无需重复文字图例）
-        string periodRoseSvg = BuildPeriodRoseSvg(b);
+        string periodRoseSvg = BuildPeriodRoseSvg(b, isDark);
 
         // 常用软件仅列前 5 项，保持一页清爽
         var appRows = new StringBuilder();
@@ -965,20 +966,65 @@ public sealed class ReportArchiveService
             : "凌晨 00–05 无活跃";
         string todayTail = b.IncludesIncompleteToday ? $" · 今日实时 {FmtShort(b.TodayLiveMinutes)} 未计入均值" : "";
 
+        string themeAttr = isDark ? "dark" : "light";
+
         return $$"""
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="{{themeAttr}}">
 <head>
 <meta charset="UTF-8" />
-<title>{{H(b.Title)}} · TimeGrid</title>
+<title>{{H(b.Title)}} · CircaTakt</title>
 <style>
-  @page { size: A4; margin: 10mm 11mm; }
+  @page { size: A4; margin: 0; }
+  :root {
+    --bg: #FFFFFF;
+    --card: #F6F8FB;
+    --panel: #F8FAFD;
+    --border: #E5E9F2;
+    --rule: #181E29;
+    --text: #181E29;
+    --text-2: #344054;
+    --muted: #647084;
+    --track: #E6EBF3;
+    --pill-bg: #EEF2F8;
+    --pill-fg: #344054;
+    --chip-bg: #FFFFFF;
+    --stamp-bg: #EAF7EF;
+    --stamp-bd: #C2E8CE;
+    --stamp-fg: #0F5132;
+    --delta-up-bg: #EBF3FF;
+    --delta-up-fg: #0A84FF;
+    --delta-dn-bg: #E8F7EE;
+    --delta-dn-fg: #198754;
+  }
+  :root[data-theme="dark"] {
+    --bg: #15171E;
+    --card: #1D202A;
+    --panel: #1B1E27;
+    --border: rgba(255, 255, 255, 0.09);
+    --rule: rgba(255, 255, 255, 0.22);
+    --text: #F2F4F8;
+    --text-2: #D4DBE6;
+    --muted: #8E98AB;
+    --track: rgba(255, 255, 255, 0.08);
+    --pill-bg: rgba(255, 255, 255, 0.07);
+    --pill-fg: #D4DBE6;
+    --chip-bg: #222633;
+    --stamp-bg: rgba(48, 209, 88, 0.14);
+    --stamp-bd: rgba(48, 209, 88, 0.30);
+    --stamp-fg: #6EE798;
+    --delta-up-bg: rgba(10, 132, 255, 0.18);
+    --delta-up-fg: #64B5FF;
+    --delta-dn-bg: rgba(48, 209, 88, 0.16);
+    --delta-dn-fg: #6EE798;
+  }
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
+  html, body { min-height: 297mm; background: var(--bg); }
   body {
     margin: 0;
-    background: #FFFFFF;
-    color: #181E29;
+    padding: 11mm 12mm;
+    background: var(--bg);
+    color: var(--text);
     font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
     font-size: 12px;
     line-height: 1.45;
@@ -986,50 +1032,50 @@ public sealed class ReportArchiveService
     print-color-adjust: exact;
   }
   .num { font-variant-numeric: tabular-nums; }
-  .muted { color: #647084; }
+  .muted { color: var(--muted); }
   .sheet { max-width: 780px; margin: 0 auto; }
 
   .masthead {
     display: flex; justify-content: space-between; align-items: flex-end;
     padding-bottom: 10px; margin-bottom: 12px;
-    border-bottom: 1.8px solid #181E29;
+    border-bottom: 1.8px solid var(--rule);
   }
-  .kicker { font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; color: #0A84FF; text-transform: uppercase; }
-  h1 { margin: 2px 0 2px; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
-  .sub-meta { font-size: 11px; color: #647084; }
-  .meta-r { text-align: right; font-size: 10.5px; color: #647084; }
+  .kicker { font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; color: #3A9BFF; text-transform: uppercase; }
+  h1 { margin: 2px 0 2px; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
+  .sub-meta { font-size: 11px; color: var(--muted); }
+  .meta-r { text-align: right; font-size: 10.5px; color: var(--muted); }
   .privacy-stamp {
     display: inline-block; margin-top: 4px;
-    font-size: 9.5px; font-weight: 600; color: #0F5132;
-    background: #EAF7EF; border: 1px solid #C2E8CE;
+    font-size: 9.5px; font-weight: 600; color: var(--stamp-fg);
+    background: var(--stamp-bg); border: 1px solid var(--stamp-bd);
     border-radius: 99px; padding: 1.5px 8px;
   }
 
   .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 12px; }
   .kpi-card {
-    background: #F6F8FB; border: 1px solid #E5E9F2; border-radius: 9px; padding: 9px 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 9px 12px;
   }
-  .kpi-lbl { font-size: 10.5px; color: #647084; }
-  .kpi-val { font-size: 18px; font-weight: 700; margin-top: 2px; letter-spacing: -0.02em; }
-  .kpi-sub { font-size: 10px; color: #647084; margin-top: 1px; }
+  .kpi-lbl { font-size: 10.5px; color: var(--muted); }
+  .kpi-val { font-size: 18px; font-weight: 700; margin-top: 2px; letter-spacing: -0.02em; color: var(--text); }
+  .kpi-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
   .delta { display: inline-block; font-size: 9.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px; margin-left: 5px; }
-  .delta.up { background: #EBF3FF; color: #0A84FF; }
-  .delta.down { background: #E8F7EE; color: #198754; }
+  .delta.up { background: var(--delta-up-bg); color: var(--delta-up-fg); }
+  .delta.down { background: var(--delta-dn-bg); color: var(--delta-dn-fg); }
 
   .sec-head {
-    font-size: 11px; font-weight: 700; color: #344054;
+    font-size: 11px; font-weight: 700; color: var(--text-2);
     margin-bottom: 7px;
     display: flex; align-items: center; justify-content: space-between;
   }
-  .sec-sub { font-size: 10px; font-weight: 400; color: #647084; }
+  .sec-sub { font-size: 10px; font-weight: 400; color: var(--muted); }
   .panel {
-    background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 11px; padding: 11px 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 11px 14px;
     margin-bottom: 12px; break-inside: avoid;
   }
-  .ribbon { height: 7px; border-radius: 99px; overflow: hidden; display: flex; gap: 2px; background: #E9EEF5; margin: 8px 0 9px; }
+  .ribbon { height: 7px; border-radius: 99px; overflow: hidden; display: flex; gap: 2px; background: var(--track); margin: 8px 0 9px; }
   .cat-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-  .cat-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; }
-  .cat-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #1F2937; }
+  .cat-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; color: var(--text); }
+  .cat-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--text); }
   .dot { width: 7px; height: 7px; border-radius: 99px; display: inline-block; flex-shrink: 0; }
 
   .lower-grid {
@@ -1037,7 +1083,7 @@ public sealed class ReportArchiveService
     margin-bottom: 10px; break-inside: avoid;
   }
   .lower-card {
-    background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 11px; padding: 11px 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 11px 14px;
     display: flex; flex-direction: column;
   }
   .ring-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2px 0; }
@@ -1046,35 +1092,35 @@ public sealed class ReportArchiveService
   .app-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
   .app-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .app-rank { width: 14px; font-size: 10.5px; font-weight: 600; }
-  .app-name { font-size: 12px; color: #181E29; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
-  .app-dur { font-size: 11.5px; font-weight: 600; color: #181E29; flex-shrink: 0; }
-  .bar-track { height: 4.5px; border-radius: 99px; background: #E6EBF3; overflow: hidden; }
+  .app-name { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .app-dur { font-size: 11.5px; font-weight: 600; color: var(--text); flex-shrink: 0; }
+  .bar-track { height: 4.5px; border-radius: 99px; background: var(--track); overflow: hidden; }
   .bar-fill { height: 100%; border-radius: 99px; }
   .pill {
     display: inline-flex; align-items: center; gap: 4px;
-    background: #EEF2F8; border-radius: 99px; padding: 1px 7px; font-size: 9.5px; color: #344054;
+    background: var(--pill-bg); border-radius: 99px; padding: 1px 7px; font-size: 9.5px; color: var(--pill-fg);
     white-space: nowrap;
   }
   .sub-strip {
     display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-    margin-top: auto; padding-top: 9px; border-top: 1px solid #E5E9F2; font-size: 10.5px;
+    margin-top: auto; padding-top: 9px; border-top: 1px solid var(--border); font-size: 10.5px;
   }
 
   .extra-band {
     display: flex; flex-wrap: wrap; gap: 6px;
     margin-bottom: 8px; padding: 8px 11px;
-    background: #F6F8FB; border: 1px solid #E5E9F2; border-radius: 9px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 9px;
     break-inside: avoid;
   }
   .note-chip {
-    font-size: 10.5px; color: #344054;
-    background: #FFFFFF; border: 1px solid #E5E9F2; border-radius: 6px;
+    font-size: 10.5px; color: var(--text-2);
+    background: var(--chip-bg); border: 1px solid var(--border); border-radius: 6px;
     padding: 2px 8px;
   }
 
   .foot {
-    margin-top: 6px; padding-top: 8px; border-top: 1px solid #E5E9F2;
-    display: flex; justify-content: space-between; font-size: 10px; color: #647084;
+    margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between; font-size: 10px; color: var(--muted);
   }
 </style>
 </head>
@@ -1082,7 +1128,7 @@ public sealed class ReportArchiveService
 <div class="sheet">
   <header class="masthead">
     <div>
-      <div class="kicker">TIMEGRID · 使用总结</div>
+      <div class="kicker">CIRCATAKT · 使用总结</div>
       <h1>{{H(b.Title)}}</h1>
       <div class="sub-meta">{{H(b.PeriodStart)}} 至 {{H(b.PeriodEnd)}} · 已完成 {{b.CompletedDays}} 天{{todayTail}} {{deltaBadge}}</div>
     </div>
@@ -1138,7 +1184,7 @@ public sealed class ReportArchiveService
   {{extraStripHtml}}
 
   <footer class="foot">
-    <span>TimeGrid · 本机离线生成 · 同目录含 brief.md 供 AI 复盘</span>
+    <span>CircaTakt · 本机离线生成 · 同目录含 brief.md 供 AI 复盘</span>
     <span class="num">{{H(b.PeriodStart)}} / {{H(b.PeriodEnd)}}</span>
   </footer>
 </div>
@@ -1171,12 +1217,11 @@ public sealed class ReportArchiveService
     /// <summary>
     /// 绘制极坐标玫瑰环图（按 5 个时段切分扇区，颜色对应上方分类，半径表示该时段最常行为占该时段平均百分比）。
     /// </summary>
-    private static string BuildPeriodRoseSvg(AiBriefDto b)
+    private static string BuildPeriodRoseSvg(AiBriefDto b, bool isDark)
     {
         const double cx = 132, cy = 122, rIn = 33, rMax = 94;
         var pMap = b.FivePeriods.ToDictionary(p => p.Slot, StringComparer.OrdinalIgnoreCase);
 
-        // 24 小时表盘角度：00:00 在正上方 0°，每小时 15°
         var slots = new (string Slot, string ShortLbl, double StartDeg, double EndDeg)[]
         {
             ("early",     "05–09",  75, 135),
@@ -1190,16 +1235,23 @@ public sealed class ReportArchiveService
         double scaleCap = Math.Min(100.0, Math.Max(50.0, Math.Ceiling(maxPct / 10.0) * 10.0 + 8.0));
         double lifePct = Math.Min(100, (b.DailyAvgMinutes / 1440.0) * 100.0);
 
+        string gridCol = isDark ? "rgba(255,255,255,0.10)" : "#E2E8F0";
+        string gapCol = isDark ? "#1B1E27" : "#F8FAFD";
+        string inkCol = isDark ? "#F4F6FA" : "#181E29";
+        string mutedCol = isDark ? "#8E98AB" : "#647084";
+        string hubTop = isDark ? "#272B38" : "#FFFFFF";
+        string hubBot = isDark ? "#1C1F29" : "#E9EEF6";
+        string hubStroke = isDark ? "#3A4154" : "#253042";
+
         var defs = new StringBuilder("<defs>");
-        defs.Append("<radialGradient id=\"roseHubGrad\" cx=\"38%\" cy=\"32%\" r=\"70%\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#E9EEF6\"/></radialGradient>");
+        defs.Append($"<radialGradient id=\"roseHubGrad\" cx=\"38%\" cy=\"32%\" r=\"70%\"><stop offset=\"0%\" stop-color=\"{hubTop}\"/><stop offset=\"100%\" stop-color=\"{hubBot}\"/></radialGradient>");
         var body = new StringBuilder();
 
-        // 细腻同心极坐标参考虚线环
         foreach (double frac in new[] { 0.35, 0.68, 1.0 })
         {
             double rr = rIn + frac * (rMax - rIn);
             body.Append(string.Create(CultureInfo.InvariantCulture,
-                $"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rr:0.0}\" fill=\"none\" stroke=\"#E2E8F0\" stroke-width=\"0.85\" stroke-dasharray=\"2 3.5\"/>"));
+                $"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rr:0.0}\" fill=\"none\" stroke=\"{gridCol}\" stroke-width=\"0.85\" stroke-dasharray=\"2 3.5\"/>"));
         }
 
         int idx = 0;
@@ -1209,29 +1261,26 @@ public sealed class ReportArchiveService
             pMap.TryGetValue(slot, out var pd);
             double pct = pd?.DominantBlockPct ?? 0;
             bool active = pd != null && pct >= 0.5;
-            string col = active ? pd!.DominantColor : "#CBD5E1";
+            string col = active ? pd!.DominantColor : (isDark ? "#475569" : "#CBD5E1");
 
             double sDeg = sRaw + 2.0;
             double eDeg = eRaw - 2.0;
             double midDeg = (sDeg + eDeg) * 0.5;
 
-            // 半径按该时段最常行为平均占比映射，小占比保持清晰可见、大占比舒展外扩
             double norm = active ? Math.Pow(Math.Clamp(pct / scaleCap, 0.0, 1.0), 0.65) : 0.08;
             double rOut = rIn + 8.0 + norm * (rMax - rIn - 8.0);
 
-            // 方向渐变：模拟参考图由柔和冷灰过渡到高饱和分类色的光影质感
             var (gx1, gy1) = Polar(cx, cy, (rIn + rOut) * 0.52, sDeg);
             var (gx2, gy2) = Polar(cx, cy, (rIn + rOut) * 0.52, eDeg);
-            string op0 = active ? "0.28" : "0.18";
-            string op1 = active ? "0.72" : "0.25";
-            string op2 = active ? "0.95" : "0.32";
+            string op0 = active ? (isDark ? "0.24" : "0.28") : "0.16";
+            string op1 = active ? (isDark ? "0.74" : "0.72") : "0.24";
+            string op2 = active ? "0.96" : "0.32";
             defs.Append(string.Create(CultureInfo.InvariantCulture,
                 $"<linearGradient id=\"rg{idx}\" gradientUnits=\"userSpaceOnUse\" x1=\"{gx1:0.0}\" y1=\"{gy1:0.0}\" x2=\"{gx2:0.0}\" y2=\"{gy2:0.0}\"><stop offset=\"0%\" stop-color=\"{H(col)}\" stop-opacity=\"{op0}\"/><stop offset=\"48%\" stop-color=\"{H(col)}\" stop-opacity=\"{op1}\"/><stop offset=\"100%\" stop-color=\"{H(col)}\" stop-opacity=\"{op2}\"/></linearGradient>"));
 
             string pathD = SectorPath(cx, cy, rIn + 1.5, rOut, sDeg, eDeg);
-            body.Append($"<path d=\"{pathD}\" fill=\"url(#rg{idx})\" stroke=\"#F8FAFD\" stroke-width=\"1.4\"/>");
+            body.Append($"<path d=\"{pathD}\" fill=\"url(#rg{idx})\" stroke=\"{gapCol}\" stroke-width=\"1.4\"/>");
 
-            // 百分比与时段标签
             int pctInt = (int)Math.Round(pct);
             string pctTxt = active ? $"{pctInt}%" : "0%";
             bool fitsInside = active && (rOut - rIn) >= 28 && (eDeg - sDeg) >= 38;
@@ -1240,38 +1289,42 @@ public sealed class ReportArchiveService
             {
                 var (px, py) = Polar(cx, cy, rIn + (rOut - rIn) * 0.56, midDeg);
                 body.Append(string.Create(CultureInfo.InvariantCulture,
-                    $"<text x=\"{px:0.0}\" y=\"{py + 4:0.0}\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#181E29\">{pctTxt}</text>"));
+                    $"<text x=\"{px:0.0}\" y=\"{py + 4:0.0}\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"{inkCol}\">{pctTxt}</text>"));
 
                 var (lx, ly) = Polar(cx, cy, Math.Min(111, rOut + 12), midDeg);
                 body.Append(string.Create(CultureInfo.InvariantCulture,
-                    $"<text x=\"{lx:0.0}\" y=\"{ly + 3:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"#647084\">{shortLbl}</text>"));
+                    $"<text x=\"{lx:0.0}\" y=\"{ly + 3:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"{mutedCol}\">{shortLbl}</text>"));
             }
             else
             {
                 var (px, py) = Polar(cx, cy, rOut + 16, midDeg);
                 body.Append(string.Create(CultureInfo.InvariantCulture,
-                    $"<text x=\"{px:0.0}\" y=\"{py - 1:0.0}\" text-anchor=\"middle\" font-size=\"10.5\" font-weight=\"700\" fill=\"{(active ? "#181E29" : "#94A3B8")}\">{pctTxt}</text>"));
+                    $"<text x=\"{px:0.0}\" y=\"{py - 1:0.0}\" text-anchor=\"middle\" font-size=\"10.5\" font-weight=\"700\" fill=\"{(active ? inkCol : mutedCol)}\">{pctTxt}</text>"));
                 body.Append(string.Create(CultureInfo.InvariantCulture,
-                    $"<text x=\"{px:0.0}\" y=\"{py + 9.5:0.0}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"500\" fill=\"#647084\">{shortLbl}</text>"));
+                    $"<text x=\"{px:0.0}\" y=\"{py + 9.5:0.0}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"500\" fill=\"{mutedCol}\">{shortLbl}</text>"));
             }
         }
 
         defs.Append("</defs>");
 
-        // 中心留白圆环核（呼应参考图锐利收口，居中显示占全天比例）
         body.Append(string.Create(CultureInfo.InvariantCulture,
-            $"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rIn}\" fill=\"url(#roseHubGrad)\" stroke=\"#253042\" stroke-width=\"2.4\"/>"));
+            $"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rIn}\" fill=\"url(#roseHubGrad)\" stroke=\"{hubStroke}\" stroke-width=\"2.4\"/>"));
         body.Append(string.Create(CultureInfo.InvariantCulture,
-            $"<text x=\"{cx}\" y=\"{cy - 6}\" text-anchor=\"middle\" font-size=\"8.5\" fill=\"#647084\">占全天</text>"));
+            $"<text x=\"{cx}\" y=\"{cy - 6}\" text-anchor=\"middle\" font-size=\"8.5\" fill=\"{mutedCol}\">占全天</text>"));
         body.Append(string.Create(CultureInfo.InvariantCulture,
-            $"<text x=\"{cx}\" y=\"{cy + 12}\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"#181E29\">{Math.Round(lifePct)}<tspan font-size=\"9.5\" font-weight=\"500\" fill=\"#647084\">%</tspan></text>"));
+            $"<text x=\"{cx}\" y=\"{cy + 12}\" text-anchor=\"middle\" font-size=\"16\" font-weight=\"700\" fill=\"{inkCol}\">{Math.Round(lifePct)}<tspan font-size=\"9.5\" font-weight=\"500\" fill=\"{mutedCol}\">%</tspan></text>"));
 
         return $"<svg viewBox=\"0 0 264 244\" style=\"width:248px;height:auto;display:block\">{defs}{body}</svg>";
     }
 
-    private static string BuildPrintChartSvg(DashboardReportDto rep, List<TagDef> tags)
+    private static string BuildPrintChartSvg(DashboardReportDto rep, List<TagDef> tags, bool isDark)
     {
         if (rep.Days.Count == 0) return "";
+        string axisCol = isDark ? "rgba(255,255,255,0.10)" : "#E4E9F2";
+        string slotCol = isDark ? "rgba(255,255,255,0.06)" : "#EEF2F8";
+        string lblCol = isDark ? "#8E98AB" : "#647084";
+        string valCol = isDark ? "#D4DBE6" : "#344054";
+
         if (rep.Days.Count == 1)
         {
             var d = rep.Days[0];
@@ -1280,11 +1333,11 @@ public sealed class ReportArchiveService
             double sw = cw / 24.0;
             double bw = Math.Max(10, sw * 0.62);
             var sb = new StringBuilder($"<svg viewBox=\"0 0 {W} {svgH}\" style=\"width:100%;height:auto;display:block\">");
-            sb.Append($"<line x1=\"{pL}\" y1=\"{pT + ch}\" x2=\"{W - pR}\" y2=\"{pT + ch}\" stroke=\"#DDE3EE\"/>");
+            sb.Append($"<line x1=\"{pL}\" y1=\"{pT + ch}\" x2=\"{W - pR}\" y2=\"{pT + ch}\" stroke=\"{axisCol}\"/>");
             for (int h = 0; h < 24; h++)
             {
                 double cx = pL + sw * h + sw / 2, x = cx - bw / 2;
-                sb.Append($"<rect x=\"{x:0.0}\" y=\"{pT}\" width=\"{bw:0.0}\" height=\"{ch}\" rx=\"3\" fill=\"#EEF2F8\"/>");
+                sb.Append($"<rect x=\"{x:0.0}\" y=\"{pT}\" width=\"{bw:0.0}\" height=\"{ch}\" rx=\"3\" fill=\"{slotCol}\"/>");
                 if (d.Hourly.TryGetValue(h.ToString(), out var hd))
                 {
                     double sum = hd.Values.Sum();
@@ -1301,7 +1354,7 @@ public sealed class ReportArchiveService
                     }
                 }
                 if (h % 3 == 0)
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 4}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#647084\">{h:D2}:00</text>");
+                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 4}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"{lblCol}\">{h:D2}:00</text>");
             }
             sb.Append("</svg>");
             return sb.ToString();
@@ -1323,14 +1376,14 @@ public sealed class ReportArchiveService
             {
                 double y = pT + ch - (hr / maxH) * ch;
                 string dash = hr == 0 ? "" : "stroke-dasharray=\"2 4\"";
-                sb.Append($"<line x1=\"{pL}\" y1=\"{y:0.0}\" x2=\"{W - pR}\" y2=\"{y:0.0}\" stroke=\"#E4E9F2\" {dash}/>");
-                sb.Append($"<text x=\"{pL - 6}\" y=\"{y + 3.5:0.0}\" text-anchor=\"end\" font-size=\"9.5\" fill=\"#647084\">{hr}h</text>");
+                sb.Append($"<line x1=\"{pL}\" y1=\"{y:0.0}\" x2=\"{W - pR}\" y2=\"{y:0.0}\" stroke=\"{axisCol}\" {dash}/>");
+                sb.Append($"<text x=\"{pL - 6}\" y=\"{y + 3.5:0.0}\" text-anchor=\"end\" font-size=\"9.5\" fill=\"{lblCol}\">{hr}h</text>");
             }
             for (int i = 0; i < rep.Days.Count; i++)
             {
                 var d = rep.Days[i];
                 double cx = pL + sw * i + sw / 2, x = cx - bw / 2;
-                sb.Append($"<rect x=\"{x:0.0}\" y=\"{pT}\" width=\"{bw:0.0}\" height=\"{ch}\" rx=\"{(dense ? 2.5 : 4.5):0.0}\" fill=\"#EEF2F8\"/>");
+                sb.Append($"<rect x=\"{x:0.0}\" y=\"{pT}\" width=\"{bw:0.0}\" height=\"{ch}\" rx=\"{(dense ? 2.5 : 4.5):0.0}\" fill=\"{slotCol}\"/>");
                 double acc = 0;
                 foreach (var t in tags)
                 {
@@ -1344,10 +1397,10 @@ public sealed class ReportArchiveService
                 if (!dense && acc > 0.05)
                 {
                     double ty = Math.Max(10, pT + ch - (acc / maxH) * ch - 3);
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{ty:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"#344054\">{acc:0.1}h</text>");
+                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{ty:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"{valCol}\">{acc:0.1}h</text>");
                 }
                 if (!dense || i % 7 == 0)
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 5}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#647084\">{H(dense ? d.Label : d.Wd)}</text>");
+                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 5}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"{lblCol}\">{H(dense ? d.Label : d.Wd)}</text>");
             }
             sb.Append("</svg>");
             return sb.ToString();

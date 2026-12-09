@@ -1,0 +1,42 @@
+name: Build Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore & Build (Release)
+        run: dotnet build CircaTakt.csproj -c Release
+
+      - name: Verify MCP stdio handshake
+        shell: pwsh
+        run: |
+          $exe = "bin/Release/net8.0-windows/CircaTakt.exe"
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = (Resolve-Path $exe).Path
+          $psi.Arguments = "--mcp"
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardInput = $true
+          $psi.RedirectStandardOutput = $true
+          $p = [System.Diagnostics.Process]::Start($psi)
+          $p.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}')
+          $p.StandardInput.Close()
+          $out = $p.StandardOutput.ReadToEnd()
+          $p.WaitForExit()
+          if ($p.ExitCode -ne 0 -or $out -notmatch 'get_rhythm_brief') {
+            throw "MCP check failed (exit=$($p.ExitCode)): $out"
+          }
+          Write-Host "MCP handshake verified."
