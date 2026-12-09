@@ -465,6 +465,9 @@ public sealed class AiBriefDto
     [JsonPropertyName("late_night_minutes")]
     public double LateNightMinutes { get; set; }
 
+    [JsonPropertyName("late_night_days")]
+    public int LateNightDays { get; set; }
+
     [JsonPropertyName("typical_start")]
     public string TypicalStart { get; set; } = "";
 

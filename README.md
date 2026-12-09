@@ -50,11 +50,13 @@ TimeGrid 是一款面向**个人理智复盘**的纯本地桌面时间分析工�
 }
 ```
 
-内置 4 个只读预聚合工具：
-- `get_rhythm_brief(range, exclude_incomplete_today?, format?)` — 获取高压缩零标题节律简报
+内置 6 个预聚合工具（绝不暴露原始日志与窗口标题）：
+- `get_rhythm_brief(range, exclude_incomplete_today?, format?)` — 获取高压缩零标题周期简报
 - `get_day_slices(date, format?)` — 获取指定日期 5 分钟级分类时间切片
 - `get_app_breakdown(range, tag_id?, top_n?)` — 获取高频软件排行与后台伴随会话
-- `get_rhythm_goals_gap(range)` — 对照静默个人节律基线与每日备注
+- `get_rhythm_goals_gap(range)` — 对照静默个人目标与每日备注
+- `list_app_classification(filter?, include_paths?, days?)` — 读取软件分类状态与非强制参考提示，方便伴随 Agent 协助整理分类
+- `apply_app_classification(rules, path_rules?, replace_existing?)` — 批量写入可逆的 `config.json` 分类/路径规则（历史图表实时自动重算，绝不修改原始日志）
 
 ---
 

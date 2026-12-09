@@ -411,6 +411,28 @@ public sealed class LocalServer : IDisposable
                 return;
             }
 
+            if (method == "GET" && path == "/api/rules/agent-guide")
+            {
+                var filter = req.QueryString["filter"] ?? "untagged";
+                bool includePaths = string.Equals(req.QueryString["include_paths"], "true", StringComparison.OrdinalIgnoreCase);
+                int days = int.TryParse(req.QueryString["days"], out var d) ? Math.Clamp(d, 1, 365) : 30;
+                await WriteJsonAsync(res, _archive.BuildAgentClassificationPayload(filter, includePaths, days));
+                return;
+            }
+
+            if (method == "POST" && path == "/api/rules/batch")
+            {
+                var body = await ReadJsonBodyAsync<JsonElement>(req);
+                if (body.ValueKind != JsonValueKind.Object)
+                {
+                    res.StatusCode = 400;
+                    await WriteJsonAsync(res, new { error = "Expected JSON object with rules array" });
+                    return;
+                }
+                await WriteJsonAsync(res, _archive.ApplyAgentClassification(body));
+                return;
+            }
+
             if (method == "POST" && path == "/api/rules/path")
             {
                 var body = await ReadJsonBodyAsync<PathRule>(req);

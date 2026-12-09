@@ -5,9 +5,9 @@ using System.Text.Json.Nodes;
 namespace TimeGrid.Core;
 
 /// <summary>
-/// 内置只读 stdio MCP Server（通过 TimeGrid.exe --mcp 启动）。
-/// 绝不启动 GUI、不抢占单实例互斥锁、不暴露原始 JSONL 流水与写权限；
-/// 仅对外提供 4 个预聚合高信噪比只读工具，供 Claude Code / Cursor / Antigravity 等外部 Agent 直连。
+/// 内置 stdio MCP Server（通过 TimeGrid.exe --mcp 启动）。
+/// 绝不启动 GUI、不抢占单实例互斥锁、绝不暴露原始 JSONL 流水；
+/// 对外提供 4 个只读节律查询工具 + 2 个软件分类整理工具（仅操作可逆的 config.json 分类规则），供外部伴随 Agent 直连。
 /// </summary>
 public sealed class McpStdioServer
 {
@@ -208,6 +208,83 @@ public sealed class McpStdioServer
                     }
                 }
             }
+        },
+        new JsonObject
+        {
+            ["name"] = "list_app_classification",
+            ["description"] = "List apps recorded by TimeGrid along with available category tags, existing path rules, and optional non-mandatory classification hints so a companion agent can help organize app categories.",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["filter"] = new JsonObject
+                    {
+                        ["type"] = "string",
+                        ["enum"] = new JsonArray("untagged", "all", "manual", "ignored"),
+                        ["description"] = "Which apps to list. Default 'untagged' (only unclassified non-browser apps)."
+                    },
+                    ["include_paths"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "Include local executable paths (only set true when splitting same-name exe by install directory). Default false."
+                    },
+                    ["days"] = new JsonObject
+                    {
+                        ["type"] = "integer",
+                        ["description"] = "Lookback window in days (1–365, default 30)."
+                    }
+                }
+            }
+        },
+        new JsonObject
+        {
+            ["name"] = "apply_app_classification",
+            ["description"] = "Batch-update reversible app classification rules in config.json (manual_rules and optional path_rules). All historical reports recalculate automatically; raw activity logs are never modified. Confirm ambiguous apps with the user first.",
+            ["inputSchema"] = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["rules"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "List of { process, tag_id } mappings. tag_id accepts any configured tag id/name, '__auto__' (clear manual override), or '__ignore__'.",
+                        ["items"] = new JsonObject
+                        {
+                            ["type"] = "object",
+                            ["required"] = new JsonArray("process", "tag_id"),
+                            ["properties"] = new JsonObject
+                            {
+                                ["process"] = new JsonObject { ["type"] = "string" },
+                                ["tag_id"] = new JsonObject { ["type"] = "string" }
+                            }
+                        }
+                    },
+                    ["path_rules"] = new JsonObject
+                    {
+                        ["type"] = "array",
+                        ["description"] = "Optional list of { process_contains, path_contains, tag_id, alias } for splitting same-name executables by directory.",
+                        ["items"] = new JsonObject
+                        {
+                            ["type"] = "object",
+                            ["required"] = new JsonArray("process_contains", "tag_id"),
+                            ["properties"] = new JsonObject
+                            {
+                                ["process_contains"] = new JsonObject { ["type"] = "string" },
+                                ["path_contains"] = new JsonObject { ["type"] = "string" },
+                                ["tag_id"] = new JsonObject { ["type"] = "string" },
+                                ["alias"] = new JsonObject { ["type"] = "string" }
+                            }
+                        }
+                    },
+                    ["replace_existing"] = new JsonObject
+                    {
+                        ["type"] = "boolean",
+                        ["description"] = "If true, clears existing manual_rules before applying. Default false (merges safely)."
+                    }
+                }
+            }
         }
     };
 
@@ -322,11 +399,28 @@ public sealed class McpStdioServer
                     completed_days = brief.CompletedDays,
                     daily_avg_minutes = brief.DailyAvgMinutes,
                     late_night_minutes = brief.LateNightMinutes,
+                    late_night_days = brief.LateNightDays,
                     typical_window = $"{brief.TypicalStart} – {brief.TypicalEnd}",
                     goals = brief.Goals,
                     summary = brief.GoalsSummary,
                     notes = brief.Notes
                 }, new JsonSerializerOptions { WriteIndented = true });
+                break;
+            }
+            case "list_app_classification":
+            {
+                var filter = args["filter"]?.GetValue<string>() ?? "untagged";
+                bool includePaths = args["include_paths"]?.GetValue<bool>() ?? false;
+                int days = args["days"]?.GetValue<int>() ?? 30;
+                var payload = _archive.BuildAgentClassificationPayload(filter, includePaths, days);
+                text = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+                break;
+            }
+            case "apply_app_classification":
+            {
+                using var doc = JsonDocument.Parse(args.ToJsonString());
+                var result = _archive.ApplyAgentClassification(doc.RootElement);
+                text = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
                 break;
             }
             default:

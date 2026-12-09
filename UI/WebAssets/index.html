@@ -1578,6 +1578,26 @@
     user-select: text;
   }
   :root[data-theme="light"] .code-box { background: #F1F4F9; color: #1B2230; }
+
+  .agent-hint-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; margin-bottom: 12px;
+    border-radius: 13px;
+    background: rgba(24, 28, 38, 0.32);
+    backdrop-filter: blur(5px) saturate(135%);
+    -webkit-backdrop-filter: blur(5px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    font-size: 12.5px; color: var(--text-2);
+  }
+  :root[data-theme="light"] .agent-hint-strip {
+    background: rgba(255, 255, 255, 0.50);
+    border: 1px solid rgba(255, 255, 255, 0.80);
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.06);
+  }
+  .agent-hint-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .agent-hint-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--accent); flex-shrink: 0; opacity: 0.9; }
+  .agent-hint-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .btn-xs { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
 </style>
 </head>
 <body>
@@ -1817,6 +1837,17 @@
           </div>
         </div>
 
+        <div class="agent-hint-strip">
+          <div class="agent-hint-left">
+            <span class="agent-hint-dot"></span>
+            <span>手动分类太繁琐？可以让你的伴随 Agent 通过 MCP 接口自动帮你整理软件分类（内置参考提示，不强制）</span>
+          </div>
+          <div class="agent-hint-actions">
+            <button id="btn-copy-agent-classify" class="btn btn-xs" type="button">复制整理指令</button>
+            <button id="btn-apps-open-mcp" class="btn btn-xs" type="button">MCP 说明</button>
+          </div>
+        </div>
+
         <div class="card">
           <div class="list-tools">
             <div class="seg" id="proc-filter-seg">
@@ -2021,7 +2052,7 @@
       <button class="icon-btn" onclick="closeModals()">✕</button>
     </div>
     <div class="caption" style="margin-bottom:12px">
-      TimeGrid 单文件内置只读 stdio MCP 服务，不暴露原始日志与窗口标题，仅提供 4 个预聚合节律工具（<code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）。将其写入 Claude Code、Cursor 或 Antigravity MCP 配置即可直连：
+      TimeGrid 单文件内置 stdio MCP 服务，不暴露原始日志与窗口标题。提供 4 个只读复盘工具（<code>get_rhythm_brief</code> / <code>get_day_slices</code> / <code>get_app_breakdown</code> / <code>get_rhythm_goals_gap</code>）及 2 个软件分类整理工具（<code>list_app_classification</code> / <code>apply_app_classification</code>，仅修改可逆规则）。写入 Claude Code、Cursor 或 Antigravity 配置即可直连：
     </div>
     <div id="mcp-json-box" class="code-box"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px">
@@ -2560,7 +2591,7 @@
     const MORPH_DUR = 640; // fast-start, damped slow-settle particle scatter/coalesce
     let canvas = null, ctx = null;
     let W = 0, H = 0, dpr = 1;
-    let curCxRatio = 0.36;
+    let curCx = 0, curCy = 0, curR = 0, anchorReady = false;
     let lastSec = -1, lastMin = -1;
     let lastFieldDraw = 0;
     const waves = []; // { r, maxR, speed, width, strength, isMinute }
@@ -2670,6 +2701,24 @@
       });
     }
 
+    function measureDialAnchor() {
+      if (!canvas || !canvas.parentElement || W < 10 || H < 10) return null;
+      const cRect = canvas.parentElement.getBoundingClientRect();
+      const dialEl = $('dial-tilt-plane') || $('split-left');
+      if (dialEl && state.tab === 'overview' && state.range === 'today') {
+        const dRect = dialEl.getBoundingClientRect();
+        if (dRect.width > 40 && dRect.height > 40) {
+          const ax = (dRect.left + dRect.width * 0.5) - cRect.left;
+          const ay = (dRect.top + dRect.height * 0.5) - cRect.top;
+          const dialRef = Math.min(dRect.width, dRect.height);
+          const minDim = Math.min(W, H);
+          const ar = Math.min(minDim * 0.45, Math.max(minDim * 0.32, dialRef * 0.68));
+          return { x: ax, y: ay, r: ar };
+        }
+      }
+      return { x: W * 0.36, y: H * 0.54, r: Math.min(W, H) * 0.40 };
+    }
+
     function resize() {
       if (!canvas) return;
       const rect = canvas.parentElement?.getBoundingClientRect();
@@ -2683,6 +2732,14 @@
         canvas.height = nh;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const anc = measureDialAnchor();
+      if (anc) {
+        curCx = anc.x;
+        curCy = anc.y;
+        curR = anc.r;
+        anchorReady = true;
+      }
+      lastFieldDraw = 0;
     }
 
     function updateDigitalClock(now) {
@@ -2745,11 +2802,20 @@
       const min = now.getMinutes();
       const hr = now.getHours();
 
-      const R = Math.min(W, H) * 0.40;
-      const tgtRatio = state.todaySplit === 'apps' ? 0.20 : 0.36;
-      curCxRatio += (tgtRatio - curCxRatio) * 0.07;
-      const cx = W * curCxRatio;
-      const cy = H * 0.54;
+      const anc = measureDialAnchor();
+      if (anc) {
+        if (!anchorReady) {
+          curCx = anc.x; curCy = anc.y; curR = anc.r; anchorReady = true;
+        } else {
+          const ease = performance.now() < splitAnimUntil ? 0.28 : 0.18;
+          curCx += (anc.x - curCx) * ease;
+          curCy += (anc.y - curCy) * ease;
+          curR += (anc.r - curR) * ease;
+        }
+      }
+      const R = curR > 20 ? curR : Math.min(W, H) * 0.40;
+      const cx = anchorReady ? curCx : W * 0.36;
+      const cy = anchorReady ? curCy : H * 0.54;
 
       // Immediately stop emitting new waves as soon as leaving Today; resume once condensed back in Today
       if (mode === 'clock' && mix > 0.72) {
@@ -2915,7 +2981,12 @@
     function drawFrame(ts) {
       if (!running) return;
       rafId = requestAnimationFrame(drawFrame);
-      if (document.hidden || !ctx || W < 10 || H < 10) return;
+      if (document.hidden || !ctx) return;
+      const pRect = canvas?.parentElement?.getBoundingClientRect();
+      if (pRect && (Math.abs(pRect.width - W) > 0.5 || Math.abs(pRect.height - H) > 0.5)) {
+        resize();
+      }
+      if (W < 10 || H < 10) return;
 
       // Advance damped morph between clock (1) and full-bleed field (0)
       const isMorphing = Math.abs(clockMix - morphTo) > 0.002;
@@ -4338,9 +4409,12 @@
   function renderRatioRing(days, tags, totals, isMonthView, activeDay) {
     const tm = tagMap();
     const selTag = state.filterTagId ? tm[state.filterTagId] : null;
-    const allSumMin = Object.values(totals || {}).reduce((a, b) => a + b, 0);
+    const rep = state.report;
+    const useCompleted = !activeDay && !isMonthView && !!rep?.includes_incomplete_today && (rep?.completed_days_count || 0) > 0 && rep?.completed_tag_totals;
+    const ringTotals = useCompleted ? rep.completed_tag_totals : totals;
+    const allSumMin = Object.values(ringTotals || {}).reduce((a, b) => a + b, 0);
     const recordedDays = Math.max(1, days.filter(d => Object.values(d.totals || {}).reduce((a, b) => a + b, 0) > 0).length);
-    const spanDays = activeDay ? 1 : (isMonthView ? recordedDays : days.length);
+    const spanDays = activeDay ? 1 : (useCompleted ? rep.completed_days_count : (isMonthView ? recordedDays : days.length));
     const wallMin = spanDays * 1440;
     const lifePct = Math.min(100, (allSumMin / Math.max(1, wallMin)) * 100);
     const avgHr = (allSumMin / spanDays) / 60;
@@ -4370,13 +4444,13 @@
     // Outer track (Category share of computer usage)
     svg += `<circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="none" stroke="var(--dial-rim-track)" stroke-width="8"/>`;
 
-    const nonZero = tags.filter(t => (totals[t.id] || 0) > 0);
+    const nonZero = tags.filter(t => (ringTotals[t.id] || 0) > 0);
     const gapDeg = nonZero.length > 1 ? 3.2 : 0;
     let cursor = 0;
     const outerNodes = [];
 
     nonZero.forEach(t => {
-      const mins = totals[t.id] || 0;
+      const mins = ringTotals[t.id] || 0;
       const pct = (mins / Math.max(1, allSumMin)) * 100;
       const rawSpan = (pct / 100) * 360;
       const sDeg = cursor + gapDeg / 2;
@@ -5168,6 +5242,18 @@
     } catch {}
     toast('未找到简报文件');
   };
+  $('btn-apps-open-mcp').onclick = () => openMcpModal();
+  $('btn-copy-agent-classify').onclick = async () => {
+    try {
+      const res = await api('/api/rules/agent-guide?filter=untagged');
+      if (res?.prompt_template) {
+        await copyTextSafe(res.prompt_template, '已复制整理指令（直接发给你的 Agent 即可）');
+        return;
+      }
+    } catch {}
+    toast('获取整理指令失败');
+  };
+
   $('btn-rp-copy-latest').onclick = async () => {
     try {
       const r = await fetch(`/api/ai-brief?range=${encodeURIComponent(state.range === 'today' ? '7d' : state.range)}&format=md`);

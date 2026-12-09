@@ -33,6 +33,7 @@ public sealed class ConfigStore
 
     private readonly object _lock = new();
     private AppConfig _config;
+    private DateTime _configMtimeUtc = DateTime.MinValue;
 
     public event Action? ConfigChanged;
 
@@ -179,10 +180,35 @@ public sealed class ConfigStore
         return DataDir;
     }
 
+    private void ReloadIfExternalModifiedLocked()
+    {
+        try
+        {
+            if (!File.Exists(ConfigPath)) return;
+            var mtime = File.GetLastWriteTimeUtc(ConfigPath);
+            if (mtime > _configMtimeUtc)
+            {
+                var json = File.ReadAllText(ConfigPath);
+                var cfg = JsonSerializer.Deserialize<AppConfig>(json, JsonOpts);
+                if (cfg != null)
+                {
+                    EnsureRequiredTags(cfg);
+                    _config = cfg;
+                    _configMtimeUtc = mtime;
+                }
+            }
+        }
+        catch
+        {
+            // 外部正在写入瞬间忽略，保留内存配置
+        }
+    }
+
     public AppConfig Snapshot()
     {
         lock (_lock)
         {
+            ReloadIfExternalModifiedLocked();
             var json = JsonSerializer.Serialize(_config, JsonOpts);
             return JsonSerializer.Deserialize<AppConfig>(json, JsonOpts) ?? CreateDefaultConfig();
         }
@@ -192,6 +218,7 @@ public sealed class ConfigStore
     {
         lock (_lock)
         {
+            ReloadIfExternalModifiedLocked();
             mutator(_config);
             EnsureRequiredTags(_config);
             SaveInternal(_config);
@@ -226,6 +253,7 @@ public sealed class ConfigStore
                 {
                     EnsureRequiredTags(cfg);
                     cfg.AutoStart = ReadAutoStartStatus();
+                    _configMtimeUtc = File.GetLastWriteTimeUtc(ConfigPath);
                     return cfg;
                 }
             }
@@ -244,6 +272,7 @@ public sealed class ConfigStore
         var tmp = ConfigPath + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(cfg, JsonOpts));
         File.Move(tmp, ConfigPath, overwrite: true);
+        try { _configMtimeUtc = File.GetLastWriteTimeUtc(ConfigPath); } catch { }
     }
 
     private static AppConfig CreateDefaultConfig()

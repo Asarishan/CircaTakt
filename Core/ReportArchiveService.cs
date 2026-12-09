@@ -114,7 +114,6 @@ public sealed class ReportArchiveService
         int denomDays = Math.Max(1, statDays.Count);
         double statTotalMin = Math.Round(statDays.Sum(d => d.Totals.Values.Sum()), 1);
         double dailyAvgMin = Math.Round(statTotalMin / denomDays, 1);
-        double rangeAllMin = Math.Round(rep.Days.Sum(d => d.Totals.Values.Sum()), 1);
 
         // 计算上一对比周期的日均（环比）
         double prevAvgMin = ComputePreviousPeriodDailyAvg(range, statDays);
@@ -192,15 +191,19 @@ public sealed class ReportArchiveService
         }
 
         double lateNightMin = 0;
+        int lateNightDays = 0;
         var startMins = new List<int>();
         var endMins = new List<int>();
         foreach (var d in statDays)
         {
+            double dayLate = 0;
             for (int h = 0; h < 5; h++)
             {
                 if (d.Hourly.TryGetValue(h.ToString(), out var hMap))
-                    lateNightMin += hMap.Values.Sum();
+                    dayLate += hMap.Values.Sum();
             }
+            lateNightMin += dayLate;
+            if (dayLate >= 5) lateNightDays++;
             if (d.Timeline.Count > 0)
             {
                 // 过滤凌晨 0-4 点熬夜尾巴以计算日间开机，若全天仅在凌晨则取首片
@@ -220,16 +223,24 @@ public sealed class ReportArchiveService
         double avgSwitches = Math.Round(totalSwitches / (double)denomDays, 1);
         double maxStreak = statDays.Count > 0 ? Math.Round(statDays.Max(d => d.MaxStreakMinutes), 1) : 0;
 
-        // Top 软件聚合
+        var browserSet = new HashSet<string>(cfg.BrowserProcesses ?? new(), StringComparer.OrdinalIgnoreCase);
+
+        // Top 软件聚合（浏览器未手动锁定时标记为 browser_ctx，避免与“未分类”时长产生矛盾）
         var procAgg = new Dictionary<string, (double Min, string TagId, string Path)>(StringComparer.OrdinalIgnoreCase);
         foreach (var d in statDays)
         {
             foreach (var p in d.TopProcs)
             {
+                string resolvedTag = p.TagId;
+                if ((string.IsNullOrEmpty(resolvedTag) || string.Equals(resolvedTag, "untagged", StringComparison.OrdinalIgnoreCase))
+                    && browserSet.Contains(p.Name))
+                {
+                    resolvedTag = "__browser__";
+                }
                 if (procAgg.TryGetValue(p.Name, out var cur))
                     procAgg[p.Name] = (cur.Min + p.Minutes, cur.TagId, string.IsNullOrEmpty(cur.Path) ? p.Path : cur.Path);
                 else
-                    procAgg[p.Name] = (p.Minutes, p.TagId, p.Path);
+                    procAgg[p.Name] = (p.Minutes, resolvedTag, p.Path);
             }
         }
         var topApps = procAgg
@@ -290,7 +301,7 @@ public sealed class ReportArchiveService
             CompletedDays = statDays.Count,
             IncludesIncompleteToday = hasIncompleteToday,
             TodayLiveMinutes = todayLiveMin,
-            TotalMinutes = rangeAllMin,
+            TotalMinutes = statTotalMin,
             DailyAvgMinutes = dailyAvgMin,
             PrevDailyAvgMinutes = prevAvgMin,
             AvgDeltaPct = deltaPct,
@@ -298,6 +309,7 @@ public sealed class ReportArchiveService
             AvgDailySwitches = avgSwitches,
             MaxFocusStreakMinutes = maxStreak,
             LateNightMinutes = lateNightMin,
+            LateNightDays = lateNightDays,
             TypicalStart = typicalStart,
             TypicalEnd = typicalEnd,
             FivePeriods = fivePeriods,
@@ -384,16 +396,17 @@ public sealed class ReportArchiveService
     private static string RenderCompactAiMarkdown(AiBriefDto b, Dictionary<string, TagDef> tagMap)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"# TimeGrid 个人时间节律简报 · {b.Title}");
-        sb.AppendLine($"> 隐私声明：零窗口标题、零 URL、零截屏纯进程节律汇总 | 生成于 {b.GeneratedAt}");
+        sb.AppendLine($"# TimeGrid 使用总结 · {b.Title}");
+        sb.AppendLine($"> 隐私说明：仅记录进程时长，无窗口标题、URL 或截屏 | 生成于 {b.GeneratedAt}");
         sb.AppendLine();
-        sb.AppendLine("## 1. 核心节律指标");
+        sb.AppendLine("## 1. 核心数据");
         string deltaTxt = b.AvgDeltaPct.HasValue ? $"（较上周期 {(b.AvgDeltaPct.Value >= 0 ? "+" : "")}{b.AvgDeltaPct.Value:0.#}%）" : "";
-        string todayNote = b.IncludesIncompleteToday ? $"；今日进行中已用 {FmtShort(b.TodayLiveMinutes)}（未计入日均）" : "";
-        sb.AppendLine($"- **统计周期**：{b.PeriodStart} 至 {b.PeriodEnd}（有效已完成 {b.CompletedDays} 天{todayNote}）");
-        sb.AppendLine($"- **日均使用**：{FmtShort(b.DailyAvgMinutes)}{deltaTxt} · 周期累计 {FmtShort(b.TotalMinutes)}");
-        sb.AppendLine($"- **专注深度**：最长连续专注块 **{FmtShort(b.MaxFocusStreakMinutes)}** · 日均有效切窗（180s 防抖）**{b.AvgDailySwitches} 次**");
-        sb.AppendLine($"- **作息边界**：典型活跃 {b.TypicalStart} – {b.TypicalEnd} · 00:00–05:00 深夜累计 **{FmtShort(b.LateNightMinutes)}**");
+        string todayNote = b.IncludesIncompleteToday ? $"；今日进行中已用 {FmtShort(b.TodayLiveMinutes)}（未计入以下统计）" : "";
+        string lateDaysNote = b.LateNightDays > 0 ? $"（涉及 {b.LateNightDays} 天）" : "";
+        sb.AppendLine($"- **统计周期**：{b.PeriodStart} 至 {b.PeriodEnd}（已完成 {b.CompletedDays} 天{todayNote}）");
+        sb.AppendLine($"- **日均使用**：{FmtShort(b.DailyAvgMinutes)}{deltaTxt} · 累计 {FmtShort(b.TotalMinutes)}");
+        sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 日均切窗（180 秒有效切换）**{b.AvgDailySwitches} 次**");
+        sb.AppendLine($"- **活跃时段**：常见 {b.TypicalStart} – {b.TypicalEnd} · 凌晨 00:00–05:00 累计 **{FmtShort(b.LateNightMinutes)}**{lateDaysNote}");
         sb.AppendLine();
 
         if (b.Categories.Count > 0)
@@ -404,23 +417,25 @@ public sealed class ReportArchiveService
             sb.AppendLine();
         }
 
-        sb.AppendLine("## 3. 五时段节律热区");
+        sb.AppendLine("## 3. 五时段分布");
         foreach (var p in b.FivePeriods)
-            sb.AppendLine($"- {p.Label}：{FmtShort(p.Minutes)}（主导：{p.DominantTag}）");
+            sb.AppendLine($"- {p.Label}：{FmtShort(p.Minutes)}（最常：{p.DominantTag}）");
         sb.AppendLine();
 
         if (b.TopApps.Count > 0)
         {
-            sb.AppendLine("## 4. 高频软件与伴随会话");
-            foreach (var a in b.TopApps.Take(6))
+            sb.AppendLine("## 4. 常用软件与伴随会话");
+            foreach (var a in b.TopApps.Take(5))
             {
-                string tName = tagMap.TryGetValue(a.TagId, out var td) ? td.Name : "未分类";
+                string tName = a.TagId == "__browser__"
+                    ? "浏览器·按同屏归属"
+                    : (tagMap.TryGetValue(a.TagId, out var td) ? td.Name : "未分类");
                 sb.AppendLine($"- {CleanExe(a.Name)} [{tName}]：{FmtShort(a.Minutes)}");
             }
             if (b.BgSessions.Count > 0)
             {
                 var bgLine = string.Join("，", b.BgSessions.Select(x => $"{x.Name} {FmtShort(x.Minutes)}/{x.Sessions}次"));
-                sb.AppendLine($"- 后台伴随会话：{bgLine}");
+                sb.AppendLine($"- 后台伴随：{bgLine}");
             }
             sb.AppendLine();
         }
@@ -442,6 +457,233 @@ public sealed class ReportArchiveService
         sb.AppendLine("---");
         sb.AppendLine("**复盘协作提示**：请基于以上零标题时间节律数据，用冷静克制、非评判的语气给出：① 1 段核心节律与熬夜/专注形态观察；② 3 条明天即可落地的具体时间块微调建议。");
         return sb.ToString();
+    }
+
+    // ==================== Agent 协助软件分类（列表读取 + 批量写入 + 可选预设提示） ====================
+
+    public object BuildAgentClassificationPayload(string filter = "untagged", bool includePaths = false, int days = 30)
+    {
+        var cfg = _store.Snapshot();
+        var inv = _engine.BuildProcessInventory(Math.Clamp(days, 1, 365));
+        string f = (filter ?? "untagged").Trim().ToLowerInvariant();
+
+        IEnumerable<ProcessInventoryItem> filtered = f switch
+        {
+            "all" => inv,
+            "manual" => inv.Where(x => x.Source == "manual"),
+            "ignored" => inv.Where(x => x.Source == "ignore"),
+            _ => inv.Where(x => x.Source == "untagged" && !x.IsBrowser)
+        };
+
+        var appList = filtered.Select(x =>
+        {
+            var dict = new Dictionary<string, object?>
+            {
+                ["process"] = x.Process,
+                ["total_minutes"] = Math.Round(x.TotalMinutes, 1),
+                ["effective_tag_id"] = x.EffectiveTagId,
+                ["source"] = x.Source,
+                ["is_browser"] = x.IsBrowser
+            };
+            if (includePaths && !string.IsNullOrWhiteSpace(x.SamplePath))
+                dict["sample_path"] = x.SamplePath;
+            return dict;
+        }).ToList();
+
+        var tagsList = cfg.Tags
+            .Where(t => t.Id != "untagged")
+            .Select(t => new { id = t.Id, name = t.Name, role = t.Role })
+            .ToList();
+
+        var specialTargets = new object[]
+        {
+            new { id = "__auto__", meaning = "恢复自动判断（浏览器将自动随同屏打开的其他软件动态归属）" },
+            new { id = "__ignore__", meaning = "忽略该进程（系统组件、启动器、更新器等不计入时长）" }
+        };
+
+        var pathRulesView = cfg.PathRules.Select(r =>
+        {
+            var d = new Dictionary<string, object?>
+            {
+                ["id"] = r.Id,
+                ["alias"] = r.Alias,
+                ["process_contains"] = r.ProcessContains,
+                ["tag_id"] = r.TagId
+            };
+            if (includePaths) d["path_contains"] = r.PathContains;
+            return d;
+        }).ToList();
+
+        // 可选预设提示（明确标注不强制，尊重长期陪伴型 Agent 对用户的个性化了解）
+        var guidance = new
+        {
+            mandatory = false,
+            note = "以下分类建议仅为参考提示，并不强制执行。请优先结合你对用户的了解进行判断；若某些软件用途模糊或存在特殊个人用法（例如某款游戏其实是工作/兼职测试用、某聊天软件主要用于工作沟通），请先向用户确认后再写入。",
+            hints = new[]
+            {
+                "浏览器类进程（is_browser: true，如 msedge.exe / chrome.exe）通常建议保持 __auto__（随同屏打开的软件自动归属），除非用户明确希望固定分类。",
+                "系统小工具、游戏启动器/更新器、安装向导等噪音进程可归为 __ignore__。",
+                "同一进程若在不同安装目录承担不同用途（如多区服/多环境），可传 include_paths: true 查看路径并写入 path_rules。",
+                "默认仅整理尚未分类的软件；对于 source 为 manual 的既有用户手动规则，未经确认建议保留。"
+            }
+        };
+
+        var tagDesc = string.Join("、", tagsList.Select(t => $"{t.name}({t.id})"));
+        var untaggedPreview = inv.Where(x => x.Source == "untagged" && !x.IsBrowser).Take(25).ToList();
+        var promptSb = new StringBuilder();
+        promptSb.AppendLine("请帮我整理一下 TimeGrid 的软件分类。");
+        promptSb.AppendLine();
+        promptSb.AppendLine($"我现有的分类标签：{tagDesc}；此外还可设为 __auto__（恢复自动/浏览器随同屏归属）或 __ignore__（忽略）。");
+        promptSb.AppendLine("参考提示（非强制，按你对我的了解灵活判断即可）：");
+        promptSb.AppendLine("- 浏览器通常保持 __auto__（随同屏其他软件归属）；启动器/更新器/系统组件可设为 __ignore__；");
+        promptSb.AppendLine("- 如果有拿不准或可能和常识不一样的软件（比如我用来兼职或测试的游戏/工具），先列出方案问我确认，再执行修改。");
+        promptSb.AppendLine();
+        promptSb.AppendLine("如果你已接入 TimeGrid MCP：直接调用 `list_app_classification` 查看待整理列表，确认后调用 `apply_app_classification` 批量写入即可。");
+        if (untaggedPreview.Count > 0)
+        {
+            promptSb.AppendLine("如果未接入 MCP，以下是当前待整理的未分类软件（请按 JSON `{\"rules\":[{\"process\":\"xxx.exe\",\"tag_id\":\"...\"}]}` 返回给我导入）：");
+            foreach (var u in untaggedPreview)
+                promptSb.AppendLine($"- {u.Process}（近 {days} 天 {FmtShort(u.TotalMinutes)}）");
+        }
+        else
+        {
+            promptSb.AppendLine("（当前暂无未分类软件；如需复查全部软件分类，可调用 `list_app_classification(filter=\"all\")`。）");
+        }
+
+        return new
+        {
+            filter = f,
+            days,
+            untagged_count = inv.Count(x => x.Source == "untagged" && !x.IsBrowser),
+            total_apps = inv.Count,
+            tags = tagsList,
+            special_tag_ids = specialTargets,
+            guidance,
+            apps = appList,
+            existing_path_rules = pathRulesView,
+            prompt_template = promptSb.ToString().TrimEnd()
+        };
+    }
+
+    public object ApplyAgentClassification(JsonElement body)
+    {
+        var cfgSnap = _store.Snapshot();
+        var validTagsById = cfgSnap.Tags.ToDictionary(t => t.Id, t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var validTagsByName = cfgSnap.Tags.ToDictionary(t => t.Name, t => t.Id, StringComparer.OrdinalIgnoreCase);
+
+        bool replaceExisting = body.TryGetProperty("replace_existing", out var repEl)
+            && repEl.ValueKind == JsonValueKind.True;
+
+        string? ResolveTagId(string? raw)
+        {
+            if (raw == null) return null;
+            var s = raw.Trim();
+            if (s.Length == 0 || s.Equals("__auto__", StringComparison.OrdinalIgnoreCase) || s.Equals("auto", StringComparison.OrdinalIgnoreCase))
+                return "__auto__";
+            if (s.Equals("__ignore__", StringComparison.OrdinalIgnoreCase) || s.Equals("ignore", StringComparison.OrdinalIgnoreCase) || s == "忽略")
+                return "__ignore__";
+            if (validTagsById.TryGetValue(s, out var byId)) return byId;
+            if (validTagsByName.TryGetValue(s, out var byName)) return byName;
+            return null;
+        }
+
+        var updatedRules = new List<object>();
+        var updatedPathRules = new List<object>();
+        var skipped = new List<object>();
+
+        _store.Update(cfg =>
+        {
+            if (replaceExisting) cfg.ManualRules.Clear();
+
+            if (body.TryGetProperty("rules", out var rulesEl) && rulesEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in rulesEl.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    string proc = item.TryGetProperty("process", out var pEl) && pEl.ValueKind == JsonValueKind.String
+                        ? pEl.GetString()!.Trim().ToLowerInvariant()
+                        : "";
+                    string? rawTag = item.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                        ? tEl.GetString()
+                        : (item.TryGetProperty("tag", out var t2El) && t2El.ValueKind == JsonValueKind.String ? t2El.GetString() : null);
+
+                    if (string.IsNullOrEmpty(proc))
+                    {
+                        skipped.Add(new { process = proc, reason = "empty process name" });
+                        continue;
+                    }
+                    var resolved = ResolveTagId(rawTag);
+                    if (resolved == null)
+                    {
+                        skipped.Add(new { process = proc, tag_id = rawTag, reason = "unknown tag_id" });
+                        continue;
+                    }
+
+                    if (resolved == "__auto__")
+                        cfg.ManualRules.Remove(proc);
+                    else
+                        cfg.ManualRules[proc] = resolved;
+
+                    updatedRules.Add(new { process = proc, tag_id = resolved });
+                }
+            }
+
+            if (body.TryGetProperty("path_rules", out var prEl) && prEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in prEl.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    string procContains = item.TryGetProperty("process_contains", out var pcEl) && pcEl.ValueKind == JsonValueKind.String
+                        ? pcEl.GetString()!.Trim() : "";
+                    string pathContains = item.TryGetProperty("path_contains", out var paEl) && paEl.ValueKind == JsonValueKind.String
+                        ? paEl.GetString()!.Trim() : "";
+                    string alias = item.TryGetProperty("alias", out var alEl) && alEl.ValueKind == JsonValueKind.String
+                        ? alEl.GetString()!.Trim() : "";
+                    string? rawTag = item.TryGetProperty("tag_id", out var tEl) && tEl.ValueKind == JsonValueKind.String
+                        ? tEl.GetString() : null;
+
+                    var resolved = ResolveTagId(rawTag);
+                    if (string.IsNullOrEmpty(procContains) || resolved == null || resolved == "__auto__")
+                    {
+                        skipped.Add(new { process_contains = procContains, path_contains = pathContains, reason = "invalid path rule" });
+                        continue;
+                    }
+
+                    var existing = cfg.PathRules.FirstOrDefault(r =>
+                        string.Equals(r.ProcessContains, procContains, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(r.PathContains, pathContains, StringComparison.OrdinalIgnoreCase));
+
+                    if (existing != null)
+                    {
+                        existing.TagId = resolved;
+                        if (!string.IsNullOrEmpty(alias)) existing.Alias = alias;
+                    }
+                    else
+                    {
+                        cfg.PathRules.Add(new PathRule
+                        {
+                            Id = Guid.NewGuid().ToString("N")[..8],
+                            ProcessContains = procContains,
+                            PathContains = pathContains,
+                            TagId = resolved,
+                            Alias = alias
+                        });
+                    }
+                    updatedPathRules.Add(new { process_contains = procContains, path_contains = pathContains, alias, tag_id = resolved });
+                }
+            }
+        });
+
+        var finalCfg = _store.Snapshot();
+        return new
+        {
+            ok = true,
+            updated_rules = updatedRules,
+            updated_path_rules = updatedPathRules,
+            skipped,
+            total_manual_rules = finalCfg.ManualRules.Count,
+            total_path_rules = finalCfg.PathRules.Count
+        };
     }
 
     // ==================== 报告堆：独立文件夹存取 ====================
@@ -636,25 +878,23 @@ public sealed class ReportArchiveService
 
     private static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
 
-    // ==================== 面向人类阅读的高颜值编辑部风 PDF 打印排版 ====================
+    // ==================== 面向人类阅读的精简单页 A4 PDF 排版 ====================
 
     public static string RenderEditorialPrintHtml(AiBriefDto b, DashboardReportDto rep, List<TagDef> tags)
     {
         var tagMap = tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+
         var catSegs = new StringBuilder();
         foreach (var c in b.Categories)
             catSegs.Append($"<span style=\"width:{c.SharePct:0.0}%;background:{H(c.Color)}\"></span>");
 
-        var catRows = new StringBuilder();
+        var catChips = new StringBuilder();
         foreach (var c in b.Categories)
         {
-            catRows.Append($"""
-            <div class="cat-item">
-              <div class="cat-top">
-                <span class="cat-name"><i class="dot" style="background:{H(c.Color)}"></i>{H(c.Name)}</span>
-                <span class="num"><strong>{FmtShort(c.Minutes)}</strong> <span class="muted">({c.SharePct:0.#}% · 日均 {FmtShort(c.DailyAvgMinutes)})</span></span>
-              </div>
-              <div class="bar-track"><div class="bar-fill" style="width:{c.SharePct:0.0}%;background:{H(c.Color)}"></div></div>
+            catChips.Append($"""
+            <div class="cat-chip">
+              <span class="cat-name"><i class="dot" style="background:{H(c.Color)}"></i>{H(c.Name)}</span>
+              <span class="num"><strong>{FmtShort(c.Minutes)}</strong> <span class="muted">{c.SharePct:0.#}%</span></span>
             </div>
             """);
         }
@@ -662,76 +902,75 @@ public sealed class ReportArchiveService
         // 每日堆叠柱状 SVG（或单日 24 小时条带）
         string chartSvg = BuildPrintChartSvg(rep, tags);
 
-        var periodCards = new StringBuilder();
-        double maxPer = Math.Max(1, b.FivePeriods.Max(p => p.Minutes));
+        // 24 小时同心圆时段分布图（参考主界面「时间占比」双环：外环 5 时段最常做的事，内环占全天比例）
+        string periodRingSvg = BuildPeriodRingSvg(b);
+        var periodLegend = new StringBuilder();
         foreach (var p in b.FivePeriods)
         {
-            double w = Math.Round((p.Minutes / maxPer) * 100, 1);
-            periodCards.Append($"""
-            <div class="period-box">
-              <div class="period-lbl">{H(p.Label)}</div>
-              <div class="period-val num">{FmtShort(p.Minutes)}</div>
-              <div class="period-dom"><i class="dot" style="background:{H(p.DominantColor)}"></i>{H(p.DominantTag)}</div>
-              <div class="bar-track" style="margin-top:6px"><div class="bar-fill" style="width:{w:0.0}%;background:{H(p.DominantColor)}"></div></div>
+            string col = p.Minutes > 0 ? p.DominantColor : "#CBD5E1";
+            string dom = p.Minutes > 0 ? p.DominantTag : "无活跃";
+            periodLegend.Append($"""
+            <div class="p-row">
+              <span class="p-slot"><i class="dot" style="background:{H(col)}"></i>{H(p.Label)}</span>
+              <span class="p-dom">{H(dom)}</span>
+              <span class="p-dur num muted">{FmtShort(p.Minutes)}</span>
             </div>
             """);
         }
 
+        // 常用软件仅列前 5 项，保持一页清爽
         var appRows = new StringBuilder();
-        double maxApp = Math.Max(1, b.TopApps.Count > 0 ? b.TopApps[0].Minutes : 1);
+        var topList = b.TopApps.Take(5).ToList();
+        double maxApp = Math.Max(1, topList.Count > 0 ? topList[0].Minutes : 1);
         int rank = 1;
-        foreach (var a in b.TopApps.Take(8))
+        foreach (var a in topList)
         {
-            var td = tagMap.GetValueOrDefault(a.TagId);
-            string col = td?.Color ?? "#8E8E93";
-            string tName = td?.Name ?? "未分类";
+            bool isBrowserCtx = string.Equals(a.TagId, "__browser__", StringComparison.OrdinalIgnoreCase);
+            var td = isBrowserCtx ? null : tagMap.GetValueOrDefault(a.TagId);
+            string col = isBrowserCtx ? "#0A84FF" : (td?.Color ?? "#8E8E93");
+            string tName = isBrowserCtx ? "浏览器" : (td?.Name ?? "未分类");
             double pct = Math.Round((a.Minutes / maxApp) * 100, 1);
             appRows.Append($"""
-            <tr>
-              <td class="num muted" style="width:28px">{rank++}</td>
-              <td><strong>{H(CleanExe(a.Name))}</strong></td>
-              <td><span class="pill"><i class="dot" style="background:{H(col)}"></i>{H(tName)}</span></td>
-              <td style="width:160px"><div class="bar-track"><div class="bar-fill" style="width:{pct:0.0}%;background:{H(col)}"></div></div></td>
-              <td class="num" style="text-align:right;font-weight:600">{FmtShort(a.Minutes)}</td>
-            </tr>
+            <div class="app-row">
+              <div class="app-top">
+                <span class="app-left">
+                  <span class="app-rank num muted">{rank++}</span>
+                  <strong class="app-name">{H(CleanExe(a.Name))}</strong>
+                  <span class="pill"><i class="dot" style="background:{H(col)}"></i>{H(tName)}</span>
+                </span>
+                <span class="app-dur num">{FmtShort(a.Minutes)}</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:{pct:0.0}%;background:{H(col)}"></div></div>
+            </div>
             """);
         }
 
         string bgHtml = "";
         if (b.BgSessions.Count > 0)
         {
-            var pills = string.Join("", b.BgSessions.Select(x =>
-                $"<span class=\"pill\"><i class=\"dot\" style=\"background:#30D158\"></i>{H(x.Name)} · {FmtShort(x.Minutes)} ({x.Sessions}次)</span>"));
-            bgHtml = $"<div class=\"sub-strip\"><span class=\"muted\">后台伴随会话</span>{pills}</div>";
+            var pills = string.Join("", b.BgSessions.Take(3).Select(x =>
+                $"<span class=\"pill\"><i class=\"dot\" style=\"background:#30D158\"></i>{H(x.Name)} · {FmtShort(x.Minutes)}</span>"));
+            bgHtml = $"<div class=\"sub-strip\"><span class=\"muted\">后台伴随</span>{pills}</div>";
         }
 
-        string notesGoalsHtml = "";
+        string extraStripHtml = "";
         if (b.Notes.Count > 0 || b.GoalsSummary.Count > 0)
         {
-            var ng = new StringBuilder("<div class=\"section\"><div class=\"sec-title\">04 / 节律基线与个人备注</div><div class=\"two-col\">");
-            ng.Append("<div class=\"panel-soft\"><div class=\"sub-head\">个人节律基线对照</div>");
-            if (b.GoalsSummary.Count > 0)
-            {
-                ng.Append("<ul class=\"clean-list\">");
-                foreach (var g in b.GoalsSummary) ng.Append($"<li>{H(g)}</li>");
-                ng.Append("</ul>");
-            }
-            else ng.Append("<div class=\"muted\">尚未设定个人节律基线（可在报告堆中静默配置）</div>");
-            ng.Append("</div><div class=\"panel-soft\"><div class=\"sub-head\">周期备注</div>");
-            if (b.Notes.Count > 0)
-            {
-                ng.Append("<ul class=\"clean-list\">");
-                foreach (var n in b.Notes) ng.Append($"<li><strong class=\"num\">{H(n.Day)}</strong> · {H(n.Text)}</li>");
-                ng.Append("</ul>");
-            }
-            else ng.Append("<div class=\"muted\">本周期暂无手动备注</div>");
-            ng.Append("</div></div></div>");
-            notesGoalsHtml = ng.ToString();
+            var bits = new List<string>();
+            foreach (var g in b.GoalsSummary.Take(3))
+                bits.Add($"<span class=\"note-chip\">{H(g)}</span>");
+            foreach (var n in b.Notes.Take(3))
+                bits.Add($"<span class=\"note-chip\"><strong class=\"num\">{H(ShortDate(n.Day))}</strong> {H(n.Text)}</span>");
+            extraStripHtml = $"<div class=\"extra-band\">{string.Join("", bits)}</div>";
         }
 
         string deltaBadge = b.AvgDeltaPct.HasValue
             ? $"<span class=\"delta {(b.AvgDeltaPct.Value >= 0 ? "up" : "down")}\">较上周期 {(b.AvgDeltaPct.Value >= 0 ? "+" : "")}{b.AvgDeltaPct.Value:0.#}%</span>"
             : "";
+        string lateSub = b.LateNightMinutes > 0
+            ? $"凌晨 00–05 共 {FmtShort(b.LateNightMinutes)}{(b.LateNightDays > 0 ? $"（{b.LateNightDays} 天）" : "")}"
+            : "凌晨 00–05 无活跃";
+        string todayTail = b.IncludesIncompleteToday ? $" · 今日实时 {FmtShort(b.TodayLiveMinutes)} 未计入均值" : "";
 
         return $$"""
 <!DOCTYPE html>
@@ -740,80 +979,118 @@ public sealed class ReportArchiveService
 <meta charset="UTF-8" />
 <title>{{H(b.Title)}} · TimeGrid</title>
 <style>
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 10mm 11mm; }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
     margin: 0;
     background: #FFFFFF;
     color: #181E29;
     font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    font-size: 12.5px;
-    line-height: 1.55;
+    font-size: 12px;
+    line-height: 1.45;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .num { font-variant-numeric: tabular-nums; }
   .muted { color: #647084; }
-  .sheet { max-width: 780px; margin: 0 auto; padding: 6px 4px; }
+  .sheet { max-width: 780px; margin: 0 auto; }
+
   .masthead {
     display: flex; justify-content: space-between; align-items: flex-end;
-    padding-bottom: 14px; margin-bottom: 18px;
-    border-bottom: 2px solid #181E29;
+    padding-bottom: 10px; margin-bottom: 12px;
+    border-bottom: 1.8px solid #181E29;
   }
-  .kicker { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #0A84FF; text-transform: uppercase; }
-  h1 { margin: 4px 0 2px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
-  .meta-r { text-align: right; font-size: 11px; color: #647084; }
+  .kicker { font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; color: #0A84FF; text-transform: uppercase; }
+  h1 { margin: 2px 0 2px; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+  .sub-meta { font-size: 11px; color: #647084; }
+  .meta-r { text-align: right; font-size: 10.5px; color: #647084; }
   .privacy-stamp {
     display: inline-block; margin-top: 4px;
-    font-size: 10px; font-weight: 600; color: #0F5132;
-    background: #E8F7EE; border: 1px solid #B7E4C7;
-    border-radius: 99px; padding: 2px 9px;
+    font-size: 9.5px; font-weight: 600; color: #0F5132;
+    background: #EAF7EF; border: 1px solid #C2E8CE;
+    border-radius: 99px; padding: 1.5px 8px;
   }
-  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; margin-bottom: 12px; }
   .kpi-card {
-    background: #F6F8FB; border: 1px solid #E5E9F2; border-radius: 10px; padding: 12px 14px;
+    background: #F6F8FB; border: 1px solid #E5E9F2; border-radius: 9px; padding: 9px 12px;
   }
-  .kpi-lbl { font-size: 11px; color: #647084; }
-  .kpi-val { font-size: 20px; font-weight: 700; margin-top: 3px; letter-spacing: -0.02em; }
-  .kpi-sub { font-size: 10.5px; color: #647084; margin-top: 2px; }
-  .delta { display: inline-block; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 99px; margin-left: 6px; }
+  .kpi-lbl { font-size: 10.5px; color: #647084; }
+  .kpi-val { font-size: 18px; font-weight: 700; margin-top: 2px; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 10px; color: #647084; margin-top: 1px; }
+  .delta { display: inline-block; font-size: 9.5px; font-weight: 600; padding: 1px 6px; border-radius: 99px; margin-left: 5px; }
   .delta.up { background: #EBF3FF; color: #0A84FF; }
   .delta.down { background: #E8F7EE; color: #198754; }
-  .section { margin-bottom: 18px; break-inside: avoid; }
-  .sec-title {
-    font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; color: #475467;
-    text-transform: uppercase; margin-bottom: 10px;
+
+  .sec-head {
+    font-size: 11px; font-weight: 700; color: #344054;
+    margin-bottom: 7px;
     display: flex; align-items: center; justify-content: space-between;
   }
-  .panel { background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 12px; padding: 14px 16px; }
-  .panel-soft { background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 10px; padding: 12px 14px; }
-  .ribbon { height: 8px; border-radius: 99px; overflow: hidden; display: flex; gap: 2px; background: #E9EEF5; margin-bottom: 12px; }
-  .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
-  .cat-top { display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px; }
-  .cat-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
-  .dot { width: 8px; height: 8px; border-radius: 99px; display: inline-block; flex-shrink: 0; }
-  .bar-track { height: 5px; border-radius: 99px; background: #E6EBF3; overflow: hidden; }
-  .bar-fill { height: 100%; border-radius: 99px; }
-  .period-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-  .period-box { background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 10px; padding: 10px 11px; }
-  .period-lbl { font-size: 10.5px; color: #647084; }
-  .period-val { font-size: 15px; font-weight: 700; margin: 2px 0; }
-  .period-dom { font-size: 10.5px; color: #344054; display: flex; align-items: center; gap: 5px; }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 7px 6px; border-bottom: 1px solid #EDF0F6; font-size: 12px; }
-  tr:last-child td { border-bottom: none; }
-  .pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    background: #EEF2F8; border-radius: 99px; padding: 2px 8px; font-size: 11px; color: #344054;
+  .sec-sub { font-size: 10px; font-weight: 400; color: #647084; }
+  .panel {
+    background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 11px; padding: 11px 14px;
+    margin-bottom: 12px; break-inside: avoid;
   }
-  .sub-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #E5E9F2; font-size: 11px; }
-  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .sub-head { font-size: 11.5px; font-weight: 700; margin-bottom: 6px; color: #181E29; }
-  .clean-list { margin: 0; padding-left: 16px; color: #344054; }
-  .clean-list li { margin-bottom: 4px; }
+  .ribbon { height: 7px; border-radius: 99px; overflow: hidden; display: flex; gap: 2px; background: #E9EEF5; margin: 8px 0 9px; }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .cat-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; }
+  .cat-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #1F2937; }
+  .dot { width: 7px; height: 7px; border-radius: 99px; display: inline-block; flex-shrink: 0; }
+
+  .lower-grid {
+    display: grid; grid-template-columns: 0.96fr 1.04fr; gap: 12px;
+    margin-bottom: 10px; break-inside: avoid;
+  }
+  .lower-card {
+    background: #F8FAFD; border: 1px solid #E5E9F2; border-radius: 11px; padding: 11px 14px;
+    display: flex; flex-direction: column;
+  }
+  .ring-wrap { display: flex; justify-content: center; margin: 2px 0 6px; }
+  .p-legend { display: flex; flex-direction: column; gap: 4px; margin-top: auto; }
+  .p-row {
+    display: grid; grid-template-columns: 88px 1fr auto; align-items: center; gap: 6px;
+    font-size: 10.5px; padding: 2px 0; border-bottom: 1px dashed #EDF0F6;
+  }
+  .p-row:last-child { border-bottom: none; }
+  .p-slot { display: inline-flex; align-items: center; gap: 5px; color: #475467; font-weight: 500; }
+  .p-dom { font-weight: 600; color: #181E29; }
+  .p-dur { text-align: right; }
+
+  .apps-stack { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+  .app-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .app-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .app-rank { width: 14px; font-size: 10.5px; font-weight: 600; }
+  .app-name { font-size: 12px; color: #181E29; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+  .app-dur { font-size: 11.5px; font-weight: 600; color: #181E29; flex-shrink: 0; }
+  .bar-track { height: 4.5px; border-radius: 99px; background: #E6EBF3; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: #EEF2F8; border-radius: 99px; padding: 1px 7px; font-size: 9.5px; color: #344054;
+    white-space: nowrap;
+  }
+  .sub-strip {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin-top: auto; padding-top: 9px; border-top: 1px solid #E5E9F2; font-size: 10.5px;
+  }
+
+  .extra-band {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin-bottom: 8px; padding: 8px 11px;
+    background: #F6F8FB; border: 1px solid #E5E9F2; border-radius: 9px;
+    break-inside: avoid;
+  }
+  .note-chip {
+    font-size: 10.5px; color: #344054;
+    background: #FFFFFF; border: 1px solid #E5E9F2; border-radius: 6px;
+    padding: 2px 8px;
+  }
+
   .foot {
-    margin-top: 18px; padding-top: 10px; border-top: 1px solid #E5E9F2;
-    display: flex; justify-content: space-between; font-size: 10.5px; color: #647084;
+    margin-top: 6px; padding-top: 8px; border-top: 1px solid #E5E9F2;
+    display: flex; justify-content: space-between; font-size: 10px; color: #647084;
   }
 </style>
 </head>
@@ -821,13 +1098,13 @@ public sealed class ReportArchiveService
 <div class="sheet">
   <header class="masthead">
     <div>
-      <div class="kicker">TIMEGRID · PERSONAL TELEMETRY DOSSIER</div>
+      <div class="kicker">TIMEGRID · 使用总结</div>
       <h1>{{H(b.Title)}}</h1>
-      <div class="muted">{{H(b.PeriodStart)}} 至 {{H(b.PeriodEnd)}} · 有效已完成 {{b.CompletedDays}} 天{{(b.IncludesIncompleteToday ? $"（今日实时 {FmtShort(b.TodayLiveMinutes)} 未计入日均）" : "")}} {{deltaBadge}}</div>
+      <div class="sub-meta">{{H(b.PeriodStart)}} 至 {{H(b.PeriodEnd)}} · 已完成 {{b.CompletedDays}} 天{{todayTail}} {{deltaBadge}}</div>
     </div>
     <div class="meta-r">
       <div class="num">生成于 {{H(b.GeneratedAt)}}</div>
-      <div class="privacy-stamp">零窗口标题 · 纯本地遥测</div>
+      <div class="privacy-stamp">仅记录进程 · 本地生成</div>
     </div>
   </header>
 
@@ -835,51 +1112,50 @@ public sealed class ReportArchiveService
     <div class="kpi-card">
       <div class="kpi-lbl">日均使用</div>
       <div class="kpi-val num">{{FmtShort(b.DailyAvgMinutes)}}</div>
-      <div class="kpi-sub num">周期累计 {{FmtShort(b.TotalMinutes)}}</div>
+      <div class="kpi-sub num">累计 {{FmtShort(b.TotalMinutes)}}</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-lbl">最长连续专注</div>
+      <div class="kpi-lbl">最长专注</div>
       <div class="kpi-val num">{{FmtShort(b.MaxFocusStreakMinutes)}}</div>
-      <div class="kpi-sub">900s 离开打断口径</div>
+      <div class="kpi-sub">单次连续未打断</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-lbl">日均有效切窗</div>
-      <div class="kpi-val num">{{b.AvgDailySwitches}} <span style="font-size:12px;font-weight:500">次</span></div>
-      <div class="kpi-sub">180s 防抖确认</div>
+      <div class="kpi-lbl">日均切窗</div>
+      <div class="kpi-val num">{{b.AvgDailySwitches}} <span style="font-size:11px;font-weight:500">次</span></div>
+      <div class="kpi-sub">180 秒有效切换</div>
     </div>
     <div class="kpi-card">
-      <div class="kpi-lbl">作息与深夜漂移</div>
-      <div class="kpi-val num" style="font-size:16px;margin-top:6px">{{H(b.TypicalStart)}} – {{H(b.TypicalEnd)}}</div>
-      <div class="kpi-sub num">00–05 点累计 {{FmtShort(b.LateNightMinutes)}}</div>
+      <div class="kpi-lbl">活跃时段</div>
+      <div class="kpi-val num" style="font-size:15px;margin-top:4px">{{H(b.TypicalStart)}} – {{H(b.TypicalEnd)}}</div>
+      <div class="kpi-sub num">{{H(lateSub)}}</div>
     </div>
   </div>
 
-  <div class="section">
-    <div class="sec-title"><span>01 / 周期结构与分类构成</span><span class="muted" style="font-weight:400;letter-spacing:0">不含空闲挂机</span></div>
-    <div class="panel">
-      {{chartSvg}}
-      <div class="ribbon" style="margin-top:12px">{{catSegs}}</div>
-      <div class="cat-grid">{{catRows}}</div>
+  <div class="panel">
+    <div class="sec-head"><span>每日时长与分布</span><span class="sec-sub">不含空闲挂机</span></div>
+    {{chartSvg}}
+    <div class="ribbon">{{catSegs}}</div>
+    <div class="cat-chips">{{catChips}}</div>
+  </div>
+
+  <div class="lower-grid">
+    <div class="lower-card">
+      <div class="sec-head"><span>时段分布</span><span class="sec-sub">各时段最常进行</span></div>
+      <div class="ring-wrap">{{periodRingSvg}}</div>
+      <div class="p-legend">{{periodLegend}}</div>
     </div>
-  </div>
 
-  <div class="section">
-    <div class="sec-title"><span>02 / 五时段节律热区</span><span class="muted" style="font-weight:400;letter-spacing:0">各时段累计时长与主导状态</span></div>
-    <div class="period-grid">{{periodCards}}</div>
-  </div>
-
-  <div class="section">
-    <div class="sec-title"><span>03 / 常用软件排行</span><span class="muted" style="font-weight:400;letter-spacing:0">同目录已同步生成 brief.md 供 AI 直读</span></div>
-    <div class="panel">
-      <table><tbody>{{appRows}}</tbody></table>
+    <div class="lower-card">
+      <div class="sec-head"><span>常用软件</span><span class="sec-sub">前 5 项</span></div>
+      <div class="apps-stack">{{appRows}}</div>
       {{bgHtml}}
     </div>
   </div>
 
-  {{notesGoalsHtml}}
+  {{extraStripHtml}}
 
   <footer class="foot">
-    <span>TimeGrid v0.4.0 · 本报告由本机离线生成，伴随文件 brief.md 可直接用于 AI 复盘</span>
+    <span>TimeGrid · 本机离线生成 · 同目录含 brief.md 供 AI 复盘</span>
     <span class="num">{{H(b.PeriodStart)}} / {{H(b.PeriodEnd)}}</span>
   </footer>
 </div>
@@ -888,14 +1164,124 @@ public sealed class ReportArchiveService
 """;
     }
 
+    private static (double X, double Y) Polar(double cx, double cy, double r, double deg)
+    {
+        double rad = (deg - 90.0) * Math.PI / 180.0;
+        return (cx + r * Math.Cos(rad), cy + r * Math.Sin(rad));
+    }
+
+    private static string ArcStrokePath(double cx, double cy, double r, double startDeg, double endDeg)
+    {
+        double span = endDeg - startDeg;
+        if (span <= 0.2) return "";
+        if (span >= 359.5) span = 359.5;
+        double eDeg = startDeg + span;
+        int large = span > 180 ? 1 : 0;
+        var (x1, y1) = Polar(cx, cy, r, startDeg);
+        var (x2, y2) = Polar(cx, cy, r, eDeg);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"M {x1:0.00} {y1:0.00} A {r:0.00} {r:0.00} 0 {large} 1 {x2:0.00} {y2:0.00}");
+    }
+
+    /// <summary>
+    /// 绘制 24 小时双环时段分布图（外环按 5 个时段着色表示最常做的事，内环显示占全天比例）。
+    /// </summary>
+    private static string BuildPeriodRingSvg(AiBriefDto b)
+    {
+        const double cx = 110, cy = 110, rOuter = 78, rInner = 59;
+        var pMap = b.FivePeriods.ToDictionary(p => p.Slot, StringComparer.OrdinalIgnoreCase);
+
+        // 24 小时表盘角度：00:00 在正上方 0°，每小时 15°
+        var arcs = new (string Slot, double StartDeg, double EndDeg)[]
+        {
+            ("early",      75, 135),  // 05–09
+            ("morning",   135, 180),  // 09–12
+            ("afternoon", 180, 270),  // 12–18
+            ("evening",   270, 345),  // 18–23
+            ("latenight", 345, 435),  // 23–05（跨过顶部 00:00）
+        };
+
+        double lifePct = Math.Min(100, (b.DailyAvgMinutes / 1440.0) * 100.0);
+        string paceCol = lifePct >= 50 ? "#E5484D" : (lifePct >= 35 ? "#F59E0B" : "#16A34A");
+
+        var sb = new StringBuilder("<svg viewBox=\"0 0 220 220\" style=\"width:170px;height:170px;display:block\">");
+
+        // 外圈 72 格细腻表盘刻度
+        for (int i = 0; i < 72; i++)
+        {
+            double deg = i * 5;
+            bool isMajor = i % 18 == 0;
+            bool isMid = i % 6 == 0 && !isMajor;
+            var (x1, y1) = Polar(cx, cy, isMajor ? 90 : (isMid ? 92 : 94), deg);
+            var (x2, y2) = Polar(cx, cy, 98, deg);
+            sb.Append(string.Create(CultureInfo.InvariantCulture,
+                $"<line x1=\"{x1:0.0}\" y1=\"{y1:0.0}\" x2=\"{x2:0.0}\" y2=\"{y2:0.0}\" stroke=\"{(isMajor ? "#94A3B8" : "#CBD5E1")}\" stroke-width=\"{(isMajor ? 1.2 : 0.75):0.00}\"/>"));
+        }
+
+        // 4 个正点刻度标识（00 / 06 / 12 / 18）
+        var cardinals = new (string Txt, double Deg)[] { ("00", 0), ("06", 90), ("12", 180), ("18", 270) };
+        foreach (var (txt, deg) in cardinals)
+        {
+            var (tx, ty) = Polar(cx, cy, 105.5, deg);
+            sb.Append(string.Create(CultureInfo.InvariantCulture,
+                $"<text x=\"{tx:0.0}\" y=\"{ty + 3:0.0}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"600\" fill=\"#647084\">{txt}</text>"));
+        }
+
+        // 中心静谧底盘 + 外环底轨
+        sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"46\" fill=\"#EEF2F8\" opacity=\"0.7\"/>");
+        sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rOuter}\" fill=\"none\" stroke=\"#E5E9F2\" stroke-width=\"8.5\"/>");
+
+        // 外环：5 个时段最常进行的分类色弧 + 交界空心小圆点
+        var nodes = new List<(double X, double Y, string Col)>();
+        foreach (var (slot, sRaw, eRaw) in arcs)
+        {
+            pMap.TryGetValue(slot, out var pd);
+            bool active = pd != null && pd.Minutes > 0;
+            string col = active ? pd!.DominantColor : "#D8DFE9";
+            double sDeg = sRaw + 2.4;
+            double eDeg = eRaw - 2.4;
+            string d = ArcStrokePath(cx, cy, rOuter, sDeg, eDeg);
+            sb.Append($"<path d=\"{d}\" fill=\"none\" stroke=\"{H(col)}\" stroke-width=\"8.5\" stroke-linecap=\"round\" opacity=\"{(active ? "0.95" : "0.55")}\"/>");
+            if (active)
+            {
+                var (nx, ny) = Polar(cx, cy, rOuter, sDeg);
+                nodes.Add((nx, ny, col));
+            }
+        }
+        foreach (var (nx, ny, col) in nodes)
+        {
+            sb.Append(string.Create(CultureInfo.InvariantCulture,
+                $"<circle cx=\"{nx:0.0}\" cy=\"{ny:0.0}\" r=\"3.2\" fill=\"#F8FAFD\" stroke=\"{H(col)}\" stroke-width=\"1.8\"/>"));
+        }
+
+        // 内环：日均使用占全天 24 小时比例
+        sb.Append($"<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{rInner}\" fill=\"none\" stroke=\"#E5E9F2\" stroke-width=\"6\"/>");
+        if (lifePct > 0.2)
+        {
+            double innerDeg = Math.Max(1.0, (lifePct / 100.0) * 360.0);
+            string id = ArcStrokePath(cx, cy, rInner, 0, innerDeg);
+            sb.Append($"<path d=\"{id}\" fill=\"none\" stroke=\"{paceCol}\" stroke-width=\"6\" stroke-linecap=\"round\"/>");
+            var (ex, ey) = Polar(cx, cy, rInner, innerDeg);
+            sb.Append(string.Create(CultureInfo.InvariantCulture,
+                $"<circle cx=\"{ex:0.0}\" cy=\"{ey:0.0}\" r=\"3.0\" fill=\"#F8FAFD\" stroke=\"{paceCol}\" stroke-width=\"1.8\"/>"));
+        }
+
+        // 中心大字读数
+        sb.Append($"<text x=\"{cx}\" y=\"{cy - 12}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#647084\">占全天时间</text>");
+        sb.Append($"<text x=\"{cx}\" y=\"{cy + 13}\" text-anchor=\"middle\" font-size=\"24\" font-weight=\"700\" fill=\"#181E29\">{Math.Round(lifePct)}<tspan font-size=\"12\" font-weight=\"500\" fill=\"#647084\" dx=\"1\">%</tspan></text>");
+        sb.Append($"<text x=\"{cx}\" y=\"{cy + 27}\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"600\" fill=\"{paceCol}\">日均 {FmtShort(b.DailyAvgMinutes)}</text>");
+
+        sb.Append("</svg>");
+        return sb.ToString();
+    }
+
     private static string BuildPrintChartSvg(DashboardReportDto rep, List<TagDef> tags)
     {
         if (rep.Days.Count == 0) return "";
         if (rep.Days.Count == 1)
         {
-            // 单日：绘制 24 小时水平条带
             var d = rep.Days[0];
-            int W = 720, svgH = 96, pL = 28, pR = 12, pT = 10, pB = 22;
+            int W = 720, svgH = 86, pL = 28, pR = 12, pT = 8, pB = 20;
             int cw = W - pL - pR, ch = svgH - pT - pB;
             double sw = cw / 24.0;
             double bw = Math.Max(10, sw * 0.62);
@@ -921,14 +1307,14 @@ public sealed class ReportArchiveService
                     }
                 }
                 if (h % 3 == 0)
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 5}\" text-anchor=\"middle\" font-size=\"10\" fill=\"#647084\">{h:D2}:00</text>");
+                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 4}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#647084\">{h:D2}:00</text>");
             }
             sb.Append("</svg>");
             return sb.ToString();
         }
         else
         {
-            int W = 720, svgH = 152, pL = 32, pR = 10, pT = 16, pB = 24;
+            int W = 720, svgH = 126, pL = 30, pR = 10, pT = 14, pB = 22;
             int cw = W - pL - pR, ch = svgH - pT - pB;
             var totals = rep.Days.Select(d => d.Totals.Values.Sum() / 60.0).ToList();
             double rawMax = Math.Max(totals.DefaultIfEmpty(1).Max(), 1.0);
@@ -936,7 +1322,7 @@ public sealed class ReportArchiveService
             double maxH = Math.Max(step * 2, Math.Ceiling(rawMax / step) * step);
             double sw = cw / (double)rep.Days.Count;
             bool dense = rep.Days.Count > 10;
-            double bw = dense ? Math.Max(7, sw * 0.56) : Math.Min(30, sw * 0.38);
+            double bw = dense ? Math.Max(7, sw * 0.56) : Math.Min(28, sw * 0.36);
 
             var sb = new StringBuilder($"<svg viewBox=\"0 0 {W} {svgH}\" style=\"width:100%;height:auto;display:block\">");
             for (int hr = 0; hr <= (int)maxH; hr += step)
@@ -944,7 +1330,7 @@ public sealed class ReportArchiveService
                 double y = pT + ch - (hr / maxH) * ch;
                 string dash = hr == 0 ? "" : "stroke-dasharray=\"2 4\"";
                 sb.Append($"<line x1=\"{pL}\" y1=\"{y:0.0}\" x2=\"{W - pR}\" y2=\"{y:0.0}\" stroke=\"#E4E9F2\" {dash}/>");
-                sb.Append($"<text x=\"{pL - 6}\" y=\"{y + 3.5:0.0}\" text-anchor=\"end\" font-size=\"10\" fill=\"#647084\">{hr}h</text>");
+                sb.Append($"<text x=\"{pL - 6}\" y=\"{y + 3.5:0.0}\" text-anchor=\"end\" font-size=\"9.5\" fill=\"#647084\">{hr}h</text>");
             }
             for (int i = 0; i < rep.Days.Count; i++)
             {
@@ -963,11 +1349,11 @@ public sealed class ReportArchiveService
                 }
                 if (!dense && acc > 0.05)
                 {
-                    double ty = Math.Max(10, pT + ch - (acc / maxH) * ch - 4);
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{ty:0.0}\" text-anchor=\"middle\" font-size=\"9.5\" font-weight=\"600\" fill=\"#344054\">{acc:0.1}h</text>");
+                    double ty = Math.Max(10, pT + ch - (acc / maxH) * ch - 3);
+                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{ty:0.0}\" text-anchor=\"middle\" font-size=\"9\" font-weight=\"600\" fill=\"#344054\">{acc:0.1}h</text>");
                 }
                 if (!dense || i % 7 == 0)
-                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 6}\" text-anchor=\"middle\" font-size=\"10\" fill=\"#647084\">{H(dense ? d.Label : d.Wd)}</text>");
+                    sb.Append($"<text x=\"{cx:0.0}\" y=\"{svgH - 5}\" text-anchor=\"middle\" font-size=\"9.5\" fill=\"#647084\">{H(dense ? d.Label : d.Wd)}</text>");
             }
             sb.Append("</svg>");
             return sb.ToString();
