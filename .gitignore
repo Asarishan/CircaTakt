@@ -11,8 +11,9 @@ storage.json
 *.zip
 *.tar.gz
 
-# Side experiments kept locally outside Windows main repo
+# Side experiments & internal agent notes kept locally
 linux/
+DESIGN.md
 
 # IDE & OS
 .vs/
