@@ -4,9 +4,9 @@
 
 # CircaTakt
 
-一个跑在PC端上的轻量本地时间记录工具，顺手给 Agent 提供低消耗的桌面上下文记录。
+一个跑在 Windows 端的轻量本地时间记录工具，顺手给 Agent 提供低消耗的桌面上下文记录。
 
-只记录进程名、路径和停留时长，**不读窗口标题、URL、截屏或按键**；自带免编译的 `stdio` MCP 接口和单页总结报告，可以直接挂到 Codex、Antigravity、deepseekharness 等 harness 上让 Agent 做复盘，不用担心具体隐私喂到云端。
+只记录进程名、路径和停留时长，**不读窗口标题、URL、截屏或按键**；自带免编译的 `stdio` MCP 接口和单页总结报告，可以直接挂到 Codex、Antigravity、DeepSeek Harness、Claude Code 等客户端上让 Agent 做复盘，不用担心具体隐私喂到云端。
 
 > 仅用于个人复盘和使用，通常情况下默认不联网。
 
@@ -118,7 +118,7 @@
 
 ### 直接使用
 
-在 [Releases](../../releases) 下载最新的 `CircaTakt-Win-x64-*.zip`，解压后双击 `CircaTakt.exe` 即可。数据默认放在同级 `data/` 目录下，删掉文件夹就是彻底卸载。
+在 [Releases](https://github.com/Asarishan/CircaTakt/releases) 下载最新的 `CircaTakt-Win-x64-*.zip`，解压后双击 `CircaTakt.exe` 即可。数据默认放在同级 `data/` 目录下，删掉文件夹就是彻底卸载。
 
 运行环境：Windows 10/11、[.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) 和系统自带的 Edge WebView2 Runtime。
 
@@ -136,8 +136,8 @@
 ## 已知局限与说明
 
 - **单开浏览器无法区分内容**：因为不读窗口标题、不装浏览器插件，如果全屏只开着浏览器且没有其他同屏软件，工具分不清你在看文档还是刷视频。目前的折中办法是在「报告堆 → 备注与基线」里留了一行可选的当日备注，不强制也不弹窗。
-- **仅支持Windows系统**：底层直接调了 Win32 API 和 WebView2，目前仅支持 Windows 10/11。
-- **开发说明**：这是我平时自用写的小工具，开发过程中用了不少 AI 辅助编码，但架构和功能主体部分由我实现。采集和统计部分代码不多，欢迎直接翻源码或提 Issue。
+- **仅支持 Windows 系统**：底层直接调了 Win32 API 和 WebView2，目前仅支持 Windows 10/11。
+- **开发说明**：这是我平时自用写的小工具，开发过程中用了不少 AI 辅助编码，但架构和功能主体部分由我决定和验收。采集和统计部分代码不多，欢迎直接翻源码或提 Issue。
 
 ## 许可协议
 

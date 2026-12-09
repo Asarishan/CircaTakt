@@ -238,7 +238,7 @@ public sealed class ReportArchiveService
         };
     }
 
-    public AiBriefDto BuildAiBrief(string range = "7d", bool excludeIncompleteToday = true)
+    public AiBriefDto BuildAiBrief(string range = "7d", bool excludeIncompleteToday = true, bool includeReviewPrompt = true)
     {
         var cfg = _store.Snapshot();
         var rep = _engine.BuildReport(range);
@@ -439,7 +439,7 @@ public sealed class ReportArchiveService
             GoalsSummary = goalsSummary
         };
 
-        dto.Markdown = RenderCompactAiMarkdown(dto, tagMap);
+        dto.Markdown = RenderCompactAiMarkdown(dto, tagMap, includeReviewPrompt);
         return dto;
     }
 
@@ -511,7 +511,7 @@ public sealed class ReportArchiveService
     private static string ShortDate(string yyyyMmDd)
         => yyyyMmDd.Length >= 10 ? yyyyMmDd.Substring(5).Replace('-', '/') : yyyyMmDd;
 
-    private static string RenderCompactAiMarkdown(AiBriefDto b, Dictionary<string, TagDef> tagMap)
+    private static string RenderCompactAiMarkdown(AiBriefDto b, Dictionary<string, TagDef> tagMap, bool includeReviewPrompt = true)
     {
         var sb = new StringBuilder();
         int sec = 1;
@@ -592,9 +592,12 @@ public sealed class ReportArchiveService
             sb.AppendLine();
         }
 
-        sb.AppendLine("---");
-        sb.AppendLine("**复盘协作提示**：请基于以上零标题时间节律数据，用冷静克制、非评判的语气给出：① 1 段核心节律与熬夜/专注形态观察；② 3 条明天即可落地的具体时间块微调建议。");
-        return sb.ToString();
+        if (includeReviewPrompt)
+        {
+            sb.AppendLine("---");
+            sb.AppendLine("**复盘协作提示**：请基于以上零标题时间节律数据，用冷静克制、非评判的语气给出：① 1 段核心节律与熬夜/专注形态观察；② 3 条明天即可落地的具体时间块微调建议。");
+        }
+        return sb.ToString().TrimEnd();
     }
 
     // ==================== 实时状态脉搏（专供长期陪伴型 Agent / 桌宠，低 Token 零截屏感知） ====================

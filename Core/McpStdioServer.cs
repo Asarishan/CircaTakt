@@ -454,7 +454,7 @@ public sealed class McpStdioServer
                     && !fmt.Equals("json", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidParamsException($"Invalid parameter 'format': '{fmt}'. Expected 'markdown' or 'json'.");
 
-                var brief = _archive.BuildAiBrief(range, exToday);
+                var brief = _archive.BuildAiBrief(range, exToday, includeReviewPrompt: false);
                 if (string.Equals(fmt, "json", StringComparison.OrdinalIgnoreCase))
                 {
                     var node = JsonSerializer.SerializeToNode(brief, McpJson)?.AsObject() ?? new JsonObject();
