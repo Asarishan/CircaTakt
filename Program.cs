@@ -19,14 +19,15 @@ internal static class Program
             }
         }
 
-        bool isMcp = args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase));
+        bool isMcpReadOnly = args.Any(a => string.Equals(a, "--mcp-readonly", StringComparison.OrdinalIgnoreCase));
+        bool isMcp = isMcpReadOnly || args.Any(a => string.Equals(a, "--mcp", StringComparison.OrdinalIgnoreCase));
         if (isMcp)
         {
-            // stdio MCP 模式：不启 GUI、不抢单实例锁、免编译单文件直连外部 Agent（5 个只读状态/节律查询 + 2 个可逆 config.json 分类整理工具）
+            // stdio MCP 模式：不启 GUI、不抢单实例锁、免编译单文件直连外部 Agent（加 --mcp-readonly 可关闭写入工具）
             var mcpStore = new ConfigStore();
             var mcpReports = new ReportEngine(mcpStore);
             var mcpArchive = new ReportArchiveService(mcpStore, mcpReports);
-            new McpStdioServer(mcpStore, mcpReports, mcpArchive).Run();
+            new McpStdioServer(mcpStore, mcpReports, mcpArchive, readOnly: isMcpReadOnly).Run();
             return;
         }
 

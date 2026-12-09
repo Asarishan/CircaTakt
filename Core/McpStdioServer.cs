@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace CircaTakt.Core;
 
@@ -27,15 +28,19 @@ public sealed class McpStdioServer
         public InvalidParamsException(string message) : base(message) { }
     }
 
+    private static readonly Regex WeekRangeRegex = new(@"^week:\d{4}-W\d{2}$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private readonly ConfigStore _store;
     private readonly ReportEngine _engine;
     private readonly ReportArchiveService _archive;
+    private readonly bool _readOnly;
 
-    public McpStdioServer(ConfigStore store, ReportEngine engine, ReportArchiveService archive)
+    public McpStdioServer(ConfigStore store, ReportEngine engine, ReportArchiveService archive, bool readOnly = false)
     {
         _store = store;
         _engine = engine;
         _archive = archive;
+        _readOnly = readOnly;
     }
 
     public void Run()
@@ -121,202 +126,234 @@ public sealed class McpStdioServer
         {
             return idNode != null ? Err(idNode, -32602, ex.Message) : null;
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return idNode != null ? Err(idNode, -32603, ex.Message) : null;
+            // 统一脱敏，避免将底层 .NET 异常信息或本机文件路径暴露给外部 MCP 客户端
+            return idNode != null ? Err(idNode, -32603, "Internal server error.") : null;
         }
     }
 
-    private static JsonArray BuildToolsList() => new()
+    private JsonArray BuildToolsList()
     {
-        new JsonObject
+        var tools = new JsonArray
         {
-            ["name"] = "get_live_pulse",
-            ["description"] = "Ultra-lightweight (~90-150 tokens) real-time desktop state pulse for companion agents and desktop pets: returns active/idle/stale status, current app & category (zero window titles/paths), current continuous streak, today's total time, 15-minute switch density, and late-night flag.",
-            ["inputSchema"] = new JsonObject
+            new JsonObject
             {
-                ["type"] = "object",
-                ["properties"] = new JsonObject()
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "get_rhythm_brief",
-            ["description"] = "Get a pre-aggregated, zero-window-title, zero-path personal time rhythm brief (500-900 tokens in markdown) with active window, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
-            ["inputSchema"] = new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
+                ["name"] = "get_live_pulse",
+                ["description"] = "Ultra-lightweight (~120-200 tokens, ~280 chars) real-time desktop state pulse for companion agents and desktop pets: returns active/idle/stale status, current app & category (zero window titles/paths), current continuous streak, today's total time, 15-minute switch density, and late-night flag.",
+                ["inputSchema"] = new JsonObject
                 {
-                    ["range"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["description"] = "Time range: 'today', '7d', 'month', or 'week:YYYY-Www' (e.g. 'week:2026-W49'). Default '7d'."
-                    },
-                    ["exclude_incomplete_today"] = new JsonObject
-                    {
-                        ["type"] = "boolean",
-                        ["description"] = "Exclude today's unfinished day from multi-day daily average calculation. Default true."
-                    },
-                    ["format"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["enum"] = new JsonArray("markdown", "json"),
-                        ["description"] = "Output format: 'markdown' (recommended concise brief) or 'json'."
-                    }
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject()
                 }
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "get_day_slices",
-            ["description"] = "Get 5-minute contiguous category timeline slices and summary stats for a calendar date (YYYY-MM-DD, defaults to today). Zero window titles. Prefer 'concise' or get_rhythm_brief to minimize token usage ('detailed' returns full JSON slices).",
-            ["inputSchema"] = new JsonObject
+            },
+            new JsonObject
             {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
+                ["name"] = "get_rhythm_brief",
+                ["description"] = "Get a pre-aggregated, zero-window-title, zero-path personal time rhythm brief (~500-900 tokens in markdown) with active window, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
+                ["inputSchema"] = new JsonObject
                 {
-                    ["date"] = new JsonObject
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
                     {
-                        ["type"] = "string",
-                        ["description"] = "Optional date in YYYY-MM-DD format (e.g. '2026-12-08'). Defaults to today."
-                    },
-                    ["format"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["enum"] = new JsonArray("concise", "detailed"),
-                        ["description"] = "concise (default, token-efficient readable list) or detailed (full JSON slices)."
-                    }
-                }
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "get_app_breakdown",
-            ["description"] = "Get pre-aggregated top application usage (aligned with get_rhythm_brief totals, zero local paths) and companion background sessions for a time range, optionally filtered by category tag_id.",
-            ["inputSchema"] = new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["range"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["description"] = "Time range: 'today', '7d', 'month', or 'week:YYYY-Www'. Default '7d'."
-                    },
-                    ["tag_id"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["description"] = "Optional category tag id to filter by (e.g. 'focus', 'play', 'work', 'chat', 'untagged', or 'browser_coactive')."
-                    },
-                    ["top_n"] = new JsonObject
-                    {
-                        ["type"] = "integer",
-                        ["description"] = "Number of top apps to return (1-20, default 8)."
-                    },
-                    ["exclude_incomplete_today"] = new JsonObject
-                    {
-                        ["type"] = "boolean",
-                        ["description"] = "Exclude today's unfinished day in multi-day ranges to match get_rhythm_brief. Default true."
-                    }
-                }
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "get_rhythm_goals_gap",
-            ["description"] = "Compare actual personal rhythm metrics against the user's configured silent rhythm goals (focus target, entertainment soft cap, target bedtime).",
-            ["inputSchema"] = new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["range"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["description"] = "Time range: 'today', '7d', 'month', or 'week:YYYY-Www'. Default '7d'."
-                    }
-                }
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "list_app_classification",
-            ["description"] = "List apps recorded by CircaTakt along with available category tags, existing path rules, and optional non-mandatory classification hints so a companion agent can help organize app categories.",
-            ["inputSchema"] = new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["filter"] = new JsonObject
-                    {
-                        ["type"] = "string",
-                        ["enum"] = new JsonArray("untagged", "all", "manual", "ignored"),
-                        ["description"] = "Which apps to list. Default 'untagged' (only unclassified non-browser apps)."
-                    },
-                    ["include_paths"] = new JsonObject
-                    {
-                        ["type"] = "boolean",
-                        ["description"] = "Include local executable paths (only set true when splitting same-name exe by install directory). Default false."
-                    },
-                    ["days"] = new JsonObject
-                    {
-                        ["type"] = "integer",
-                        ["description"] = "Lookback window in days (1–365, default 30)."
-                    }
-                }
-            }
-        },
-        new JsonObject
-        {
-            ["name"] = "apply_app_classification",
-            ["description"] = "Batch-update reversible app classification rules in config.json (manual_rules and optional path_rules). All historical reports recalculate automatically; raw activity logs are never modified. Confirm ambiguous apps with the user first.",
-            ["inputSchema"] = new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["rules"] = new JsonObject
-                    {
-                        ["type"] = "array",
-                        ["description"] = "List of { process, tag_id } mappings. tag_id accepts any configured tag id/name, '__auto__' (clear manual override), or '__ignore__'.",
-                        ["items"] = new JsonObject
+                        ["range"] = new JsonObject
                         {
-                            ["type"] = "object",
-                            ["required"] = new JsonArray("process", "tag_id"),
-                            ["properties"] = new JsonObject
-                            {
-                                ["process"] = new JsonObject { ["type"] = "string" },
-                                ["tag_id"] = new JsonObject { ["type"] = "string" }
-                            }
-                        }
-                    },
-                    ["path_rules"] = new JsonObject
-                    {
-                        ["type"] = "array",
-                        ["description"] = "Optional list of { process_contains, path_contains, tag_id, alias } for splitting same-name executables by directory.",
-                        ["items"] = new JsonObject
+                            ["type"] = "string",
+                            ["description"] = "Time range: 'today', '7d', 'month', or 'week:YYYY-Www' (e.g. 'week:2026-W49'). Default '7d'."
+                        },
+                        ["exclude_incomplete_today"] = new JsonObject
                         {
-                            ["type"] = "object",
-                            ["required"] = new JsonArray("process_contains", "tag_id"),
-                            ["properties"] = new JsonObject
-                            {
-                                ["process_contains"] = new JsonObject { ["type"] = "string" },
-                                ["path_contains"] = new JsonObject { ["type"] = "string" },
-                                ["tag_id"] = new JsonObject { ["type"] = "string" },
-                                ["alias"] = new JsonObject { ["type"] = "string" }
-                            }
+                            ["type"] = "boolean",
+                            ["description"] = "Exclude today's unfinished day from multi-day daily average calculation. Default true."
+                        },
+                        ["format"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["enum"] = new JsonArray("markdown", "json"),
+                            ["description"] = "Output format: 'markdown' (recommended concise brief) or 'json' (omits markdown field by default to save tokens)."
+                        },
+                        ["include_markdown"] = new JsonObject
+                        {
+                            ["type"] = "boolean",
+                            ["description"] = "Only for format='json': include the embedded markdown string. Default false."
                         }
-                    },
-                    ["replace_existing"] = new JsonObject
+                    }
+                }
+            },
+            new JsonObject
+            {
+                ["name"] = "get_day_slices",
+                ["description"] = "Get 5-minute contiguous category timeline slices and summary stats for a calendar date (YYYY-MM-DD, defaults to today). Zero window titles. Prefer 'concise' or get_rhythm_brief to minimize token usage ('detailed' returns full JSON slices).",
+                ["inputSchema"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
                     {
-                        ["type"] = "boolean",
-                        ["description"] = "If true, clears existing manual_rules before applying. Default false (merges safely)."
+                        ["date"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Optional date in YYYY-MM-DD format (e.g. '2026-12-08'). Defaults to today."
+                        },
+                        ["format"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["enum"] = new JsonArray("concise", "detailed"),
+                            ["description"] = "concise (default, token-efficient readable list) or detailed (full JSON slices)."
+                        }
+                    }
+                }
+            },
+            new JsonObject
+            {
+                ["name"] = "get_app_breakdown",
+                ["description"] = "Get pre-aggregated top application usage (aligned with get_rhythm_brief totals, zero local paths) and companion background sessions for a time range, optionally filtered by category tag_id.",
+                ["inputSchema"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["range"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Time range: 'today', '7d', 'month', or 'week:YYYY-Www'. Default '7d'."
+                        },
+                        ["tag_id"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Optional category tag id to filter by (e.g. 'focus', 'play', 'work', 'chat', 'untagged', or 'browser_coactive')."
+                        },
+                        ["top_n"] = new JsonObject
+                        {
+                            ["type"] = "integer",
+                            ["description"] = "Number of top apps to return (1-20, default 8)."
+                        },
+                        ["exclude_incomplete_today"] = new JsonObject
+                        {
+                            ["type"] = "boolean",
+                            ["description"] = "Exclude today's unfinished day in multi-day ranges to match get_rhythm_brief. Default true."
+                        }
+                    }
+                }
+            },
+            new JsonObject
+            {
+                ["name"] = "get_rhythm_goals_gap",
+                ["description"] = "Compare actual personal rhythm metrics against the user's configured silent rhythm goals (focus target, entertainment soft cap, target bedtime).",
+                ["inputSchema"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["range"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["description"] = "Time range: 'today', '7d', 'month', or 'week:YYYY-Www'. Default '7d'."
+                        }
+                    }
+                }
+            },
+            new JsonObject
+            {
+                ["name"] = "list_app_classification",
+                ["description"] = "List apps recorded by CircaTakt along with available category tags, existing path rules, and optional non-mandatory classification hints so a companion agent can help organize app categories.",
+                ["inputSchema"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["filter"] = new JsonObject
+                        {
+                            ["type"] = "string",
+                            ["enum"] = new JsonArray("untagged", "all", "manual", "ignored"),
+                            ["description"] = "Which apps to list. Default 'untagged' (only unclassified non-browser apps)."
+                        },
+                        ["include_paths"] = new JsonObject
+                        {
+                            ["type"] = "boolean",
+                            ["description"] = "Include local executable paths (only set true when splitting same-name exe by install directory). Default false."
+                        },
+                        ["days"] = new JsonObject
+                        {
+                            ["type"] = "integer",
+                            ["description"] = "Lookback window in days (1-365, default 30)."
+                        },
+                        ["include_prompt"] = new JsonObject
+                        {
+                            ["type"] = "boolean",
+                            ["description"] = "Include the copy-paste human prompt template. Default false to save tokens in MCP calls."
+                        }
                     }
                 }
             }
+        };
+
+        if (!_readOnly)
+        {
+            tools.Add(new JsonObject
+            {
+                ["name"] = "apply_app_classification",
+                ["description"] = "Batch-update reversible app classification rules in config.json (manual_rules and optional path_rules). All historical reports recalculate automatically; raw activity logs are never modified. Confirm ambiguous apps with the user first.",
+                ["inputSchema"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = new JsonObject
+                    {
+                        ["rules"] = new JsonObject
+                        {
+                            ["type"] = "array",
+                            ["description"] = "List of { process, tag_id } mappings. tag_id accepts any configured tag id/name, '__auto__' (clear manual override), or '__ignore__'.",
+                            ["items"] = new JsonObject
+                            {
+                                ["type"] = "object",
+                                ["required"] = new JsonArray("process", "tag_id"),
+                                ["properties"] = new JsonObject
+                                {
+                                    ["process"] = new JsonObject { ["type"] = "string" },
+                                    ["tag_id"] = new JsonObject { ["type"] = "string" }
+                                }
+                            }
+                        },
+                        ["path_rules"] = new JsonObject
+                        {
+                            ["type"] = "array",
+                            ["description"] = "Optional list of { process_contains, path_contains, tag_id, alias } for splitting same-name executables by directory.",
+                            ["items"] = new JsonObject
+                            {
+                                ["type"] = "object",
+                                ["required"] = new JsonArray("process_contains", "tag_id"),
+                                ["properties"] = new JsonObject
+                                {
+                                    ["process_contains"] = new JsonObject { ["type"] = "string" },
+                                    ["path_contains"] = new JsonObject { ["type"] = "string" },
+                                    ["tag_id"] = new JsonObject { ["type"] = "string" },
+                                    ["alias"] = new JsonObject { ["type"] = "string" }
+                                }
+                            }
+                        },
+                        ["replace_existing"] = new JsonObject
+                        {
+                            ["type"] = "boolean",
+                            ["description"] = "If true, clears existing manual_rules before applying. Default false (merges safely)."
+                        }
+                    }
+                }
+            });
         }
-    };
+
+        return tools;
+    }
+
+    private static string ValidateRange(string rawRange)
+    {
+        var r = (rawRange ?? "7d").Trim();
+        if (r.Equals("today", StringComparison.OrdinalIgnoreCase)
+            || r.Equals("7d", StringComparison.OrdinalIgnoreCase)
+            || r.Equals("month", StringComparison.OrdinalIgnoreCase)
+            || WeekRangeRegex.IsMatch(r))
+            return r;
+
+        throw new InvalidParamsException($"Invalid parameter 'range': '{rawRange}'. Expected 'today', '7d', 'month', or 'week:YYYY-Www'.");
+    }
 
     private static string? GetOptString(JsonObject args, string key)
     {
@@ -363,17 +400,25 @@ public sealed class McpStdioServer
             }
             case "get_rhythm_brief":
             {
-                var range = GetOptString(args, "range") ?? "7d";
+                var range = ValidateRange(GetOptString(args, "range") ?? "7d");
                 bool exToday = GetOptBool(args, "exclude_incomplete_today", true);
                 var fmt = GetOptString(args, "format") ?? "markdown";
+                bool includeMd = GetOptBool(args, "include_markdown", false);
                 if (!fmt.Equals("markdown", StringComparison.OrdinalIgnoreCase)
                     && !fmt.Equals("json", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidParamsException($"Invalid parameter 'format': '{fmt}'. Expected 'markdown' or 'json'.");
 
                 var brief = _archive.BuildAiBrief(range, exToday);
-                text = string.Equals(fmt, "json", StringComparison.OrdinalIgnoreCase)
-                    ? JsonSerializer.Serialize(brief, McpJson)
-                    : brief.Markdown;
+                if (string.Equals(fmt, "json", StringComparison.OrdinalIgnoreCase))
+                {
+                    var node = JsonSerializer.SerializeToNode(brief, McpJson)?.AsObject() ?? new JsonObject();
+                    if (!includeMd) node.Remove("markdown");
+                    text = node.ToJsonString(McpJson);
+                }
+                else
+                {
+                    text = brief.Markdown;
+                }
                 break;
             }
             case "get_day_slices":
@@ -425,7 +470,7 @@ public sealed class McpStdioServer
             }
             case "get_app_breakdown":
             {
-                var range = GetOptString(args, "range") ?? "7d";
+                var range = ValidateRange(GetOptString(args, "range") ?? "7d");
                 var tagId = GetOptString(args, "tag_id")?.Trim();
                 int topN = Math.Clamp(GetOptInt(args, "top_n", 8), 1, 20);
                 bool exToday = GetOptBool(args, "exclude_incomplete_today", true);
@@ -450,7 +495,7 @@ public sealed class McpStdioServer
             }
             case "get_rhythm_goals_gap":
             {
-                var range = GetOptString(args, "range") ?? "7d";
+                var range = ValidateRange(GetOptString(args, "range") ?? "7d");
                 var brief = _archive.BuildAiBrief(range, excludeIncompleteToday: true);
                 var g = brief.Goals;
                 bool configured = g.DailyFocusHours > 0 || g.DailyPlayCapHours > 0 || g.TargetBedtimeHour >= 21;
@@ -484,12 +529,16 @@ public sealed class McpStdioServer
 
                 bool includePaths = GetOptBool(args, "include_paths", false);
                 int days = GetOptInt(args, "days", 30);
-                var payload = _archive.BuildAgentClassificationPayload(filter, includePaths, days);
+                bool includePrompt = GetOptBool(args, "include_prompt", false);
+                var payload = _archive.BuildAgentClassificationPayload(filter, includePaths, days, includePrompt);
                 text = JsonSerializer.Serialize(payload, McpJson);
                 break;
             }
             case "apply_app_classification":
             {
+                if (_readOnly)
+                    return ToolResult(idNode, "This MCP server is running in read-only mode (--mcp-readonly); classification writes are disabled.", isError: true);
+
                 if (args.TryGetPropertyValue("rules", out var rulesNode) && rulesNode != null && rulesNode is not JsonArray)
                     throw new InvalidParamsException("Invalid parameter 'rules': expected array.");
                 if (args.TryGetPropertyValue("path_rules", out var prNode) && prNode != null && prNode is not JsonArray)

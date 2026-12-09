@@ -711,7 +711,7 @@ public sealed class ReportArchiveService
 
     // ==================== Agent 协助软件分类（列表读取 + 批量写入 + 可选预设提示） ====================
 
-    public object BuildAgentClassificationPayload(string filter = "untagged", bool includePaths = false, int days = 30)
+    public object BuildAgentClassificationPayload(string filter = "untagged", bool includePaths = false, int days = 30, bool includePrompt = true)
     {
         var cfg = _store.Snapshot();
         int clampedDays = Math.Clamp(days, 1, 365);
@@ -780,46 +780,51 @@ public sealed class ReportArchiveService
             }
         };
 
-        var tagDesc = string.Join("、", tagsList.Select(t => $"{t.name}({t.id})"));
-        var untaggedPreview = inv.Where(x => x.Source == "untagged" && !x.IsBrowser).Take(25).ToList();
-        var promptSb = new StringBuilder();
-        promptSb.AppendLine("请帮我整理一下 CircaTakt 的软件分类。");
-        promptSb.AppendLine();
-        promptSb.AppendLine($"我现有的分类标签：{tagDesc}；此外还可设为 __auto__（恢复自动/浏览器随同屏归属）或 __ignore__（忽略）。");
-        promptSb.AppendLine("参考提示（非强制，按你对我的了解灵活判断即可）：");
-        promptSb.AppendLine("- 浏览器通常保持 __auto__（随同屏其他软件归属）；启动器/更新器/系统组件可设为 __ignore__；");
-        promptSb.AppendLine("- 如果有拿不准或可能和常识不一样的软件（比如我用来兼职或测试的游戏/工具），先列出方案问我确认，再执行修改。");
-        promptSb.AppendLine();
-        promptSb.AppendLine("如果你已接入 CircaTakt MCP：直接调用 `list_app_classification` 查看待整理列表，确认后调用 `apply_app_classification` 批量写入即可。");
-        if (untaggedPreview.Count > 0)
-        {
-            promptSb.AppendLine("如果未接入 MCP，以下是当前待整理的未分类软件（请按 JSON `{\"rules\":[{\"process\":\"xxx.exe\",\"tag_id\":\"...\"}]}` 返回给我导入）：");
-            foreach (var u in untaggedPreview)
-                promptSb.AppendLine($"- {u.Process}（近 {clampedDays} 天 {FmtShort(u.TotalMinutes)}）");
-        }
-        else
-        {
-            promptSb.AppendLine("（当前暂无未分类软件；如需复查全部软件分类，可调用 `list_app_classification(filter=\"all\")`。）");
-        }
-
         int untaggedActionable = inv.Count(x => x.Source == "untagged" && !x.IsBrowser);
         int untaggedBrowser = inv.Count(x => x.Source == "untagged" && x.IsBrowser);
 
-        return new
+        var result = new Dictionary<string, object?>
         {
-            filter = f,
-            days = clampedDays,
-            untagged_count = untaggedActionable,
-            untagged_actionable_count = untaggedActionable,
-            untagged_browser_count = untaggedBrowser,
-            total_apps = inv.Count,
-            tags = tagsList,
-            special_tag_ids = specialTargets,
-            guidance,
-            apps = appList,
-            existing_path_rules = pathRulesView,
-            prompt_template = promptSb.ToString().TrimEnd()
+            ["filter"] = f,
+            ["days"] = clampedDays,
+            ["untagged_count"] = untaggedActionable,
+            ["untagged_actionable_count"] = untaggedActionable,
+            ["untagged_browser_count"] = untaggedBrowser,
+            ["total_apps"] = inv.Count,
+            ["tags"] = tagsList,
+            ["special_tag_ids"] = specialTargets,
+            ["guidance"] = guidance,
+            ["apps"] = appList,
+            ["existing_path_rules"] = pathRulesView
         };
+
+        if (includePrompt)
+        {
+            var tagDesc = string.Join("、", tagsList.Select(t => $"{t.name}({t.id})"));
+            var untaggedPreview = inv.Where(x => x.Source == "untagged" && !x.IsBrowser).Take(25).ToList();
+            var promptSb = new StringBuilder();
+            promptSb.AppendLine("请帮我整理一下 CircaTakt 的软件分类。");
+            promptSb.AppendLine();
+            promptSb.AppendLine($"我现有的分类标签：{tagDesc}；此外还可设为 __auto__（恢复自动/浏览器随同屏归属）或 __ignore__（忽略）。");
+            promptSb.AppendLine("参考提示（非强制，按你对我的了解灵活判断即可）：");
+            promptSb.AppendLine("- 浏览器通常保持 __auto__（随同屏其他软件归属）；启动器/更新器/系统组件可设为 __ignore__；");
+            promptSb.AppendLine("- 如果有拿不准或可能和常识不一样的软件（比如我用来兼职或测试的游戏/工具），先列出方案问我确认，再执行修改。");
+            promptSb.AppendLine();
+            promptSb.AppendLine("如果你已接入 CircaTakt MCP：直接调用 `list_app_classification` 查看待整理列表，确认后调用 `apply_app_classification` 批量写入即可。");
+            if (untaggedPreview.Count > 0)
+            {
+                promptSb.AppendLine("如果未接入 MCP，以下是当前待整理的未分类软件（请按 JSON `{\"rules\":[{\"process\":\"xxx.exe\",\"tag_id\":\"...\"}]}` 返回给我导入）：");
+                foreach (var u in untaggedPreview)
+                    promptSb.AppendLine($"- {u.Process}（近 {clampedDays} 天 {FmtShort(u.TotalMinutes)}）");
+            }
+            else
+            {
+                promptSb.AppendLine("（当前暂无未分类软件；如需复查全部软件分类，可调用 `list_app_classification(filter=\"all\")`。）");
+            }
+            result["prompt_template"] = promptSb.ToString().TrimEnd();
+        }
+
+        return result;
     }
 
     public object ApplyAgentClassification(JsonElement body)
