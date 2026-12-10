@@ -419,8 +419,8 @@ public sealed class ReportEngine
         }
 
         var topProcs = procSec
+            .Where(kv => kv.Value > 0)
             .OrderByDescending(kv => kv.Value)
-            .Take(8)
             .Select(kv =>
             {
                 var mainTag = procTagSec[kv.Key].OrderByDescending(x => x.Value).First().Key;

@@ -1041,6 +1041,7 @@
     transition: background 0.16s ease, padding 0.36s cubic-bezier(0.22, 1, 0.36, 1);
     min-width: 0;
   }
+  #hero-body:not(.apps-expanded) .dock-row-extra { display: none; }
   .dock-row:hover { background: var(--surface-2); }
   .today-split.apps-expanded .dock-row {
     padding: 10px 12px;
@@ -1799,7 +1800,10 @@
         <div id="apps-card" class="card">
           <div class="card-head">
             <span id="apps-card-title" class="card-title">常用软件</span>
-            <button id="btn-clear-day" class="btn-text" style="display:none">查看全部</button>
+            <div style="display:flex;align-items:center;gap:12px">
+              <button id="btn-toggle-all-apps" class="btn-text" style="display:none" type="button">查看全部</button>
+              <button id="btn-clear-day" class="btn-text" style="display:none" type="button">返回全周期</button>
+            </div>
           </div>
           <div id="top-apps-list"></div>
         </div>
@@ -2156,6 +2160,7 @@
     tab: 'overview',
     range: 'today',
     chartMode: 'hourly', // daily | hourly
+    expandAllApps: false,
     todaySplit: 'clock', // clock (68/32) | apps (49/51)
     _sweepTodayOnce: true,
     currentNowDeg: 0,
@@ -3245,7 +3250,7 @@
   function renderTodayAppDock(day) {
     const dock = $('today-app-dock');
     const tm = tagMap();
-    let rows = (day?.top_procs || []).slice(0, 8);
+    let rows = (day?.top_procs || []).slice();
     if (state.filterTagId) rows = rows.filter(r => r.tag_id === state.filterTagId);
     const totalDayMin = Math.max(1, Object.values(day?.totals || {}).reduce((a, b) => a + b, 0));
     const isApps = state.todaySplit === 'apps';
@@ -3257,8 +3262,9 @@
     }
 
     const maxM = Math.max(...rows.map(r => r.minutes), 1);
+    const titleSuffix = rows.length > 8 ? ` <span class="caption num" style="font-weight:400;margin-left:4px">${rows.length}</span>` : '';
     dock.innerHTML = `<div class="dock-panel-head">
-        <span class="dock-panel-title">常用软件</span>
+        <span class="dock-panel-title">常用软件${titleSuffix}</span>
         <button id="btn-dock-toggle" class="dock-panel-action" type="button">${isApps ? '‹ 收起' : '展开 ›'}</button>
       </div>
       <div class="dock-list">` + rows.map((r, i) => {
@@ -3267,7 +3273,8 @@
       const pctMax = Math.max(14, (r.minutes / maxM) * 100);
       const pctShare = Math.max(1, Math.round((r.minutes / totalDayMin) * 100));
       const disp = cleanAppTitle(r.name);
-      return `<div class="dock-row" data-tid="${r.tag_id}">
+      const extraCls = i >= 8 ? ' dock-row-extra' : '';
+      return `<div class="dock-row${extraCls}" data-tid="${r.tag_id}">
         <span class="dock-rank num">${i + 1}</span>
         ${appIconHtml(r.name, r.path)}
         <div class="dock-compact-zone">
@@ -4608,7 +4615,7 @@
     let rows = [];
     const showSpark = !activeDay && days.length > 1;
     if (activeDay) {
-      rows = activeDay.top_procs || [];
+      rows = (activeDay.top_procs || []).slice();
     } else {
       const agg = {};
       days.forEach((d, di) => (d.top_procs || []).forEach(p => {
@@ -4617,10 +4624,21 @@
         agg[p.name].series[di] += p.minutes;
         if (!agg[p.name].path && p.path) agg[p.name].path = p.path;
       }));
-      rows = Object.values(agg).sort((a, b) => b.minutes - a.minutes).slice(0, 8);
+      rows = Object.values(agg).sort((a, b) => b.minutes - a.minutes);
     }
 
     if (state.filterTagId) rows = rows.filter(r => r.tag_id === state.filterTagId);
+    const totalCount = rows.length;
+    const toggleBtn = $('btn-toggle-all-apps');
+    if (toggleBtn) {
+      if (totalCount > 8) {
+        toggleBtn.style.display = 'inline-block';
+        toggleBtn.textContent = state.expandAllApps ? '收起' : `查看全部 (${totalCount})`;
+      } else {
+        toggleBtn.style.display = 'none';
+      }
+    }
+    if (!state.expandAllApps && totalCount > 8) rows = rows.slice(0, 8);
     if (!rows.length) {
       $('top-apps-list').innerHTML = `<div class="empty">暂无软件记录</div>`;
       return;
@@ -5382,6 +5400,10 @@
   });
 
   $('btn-clear-day').onclick = () => closeDayFocus();
+  $('btn-toggle-all-apps').onclick = () => {
+    state.expandAllApps = !state.expandAllApps;
+    if (state.report) renderOverview();
+  };
   $('btn-export').onclick = () => generateSummaryAndOpen(state.range);
 
   $('rec-toggle').onchange = async e => {
