@@ -9,7 +9,7 @@
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
     <AssemblyName>CircaTakt</AssemblyName>
     <RootNamespace>CircaTakt</RootNamespace>
-    <Version>0.4.0</Version>
+    <Version>0.4.1</Version>
     <ApplicationIcon>Assets\CircaTakt.ico</ApplicationIcon>
     <Description>CircaTakt - Local, zero-window-title personal time rhythm tracker and MCP server for Windows</Description>
   </PropertyGroup>

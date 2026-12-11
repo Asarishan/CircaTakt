@@ -21,7 +21,7 @@ public enum McpWriteMode
 public sealed class McpStdioServer
 {
     private const string ServerName = "circatakt";
-    private const string ServerVersion = "0.4.0";
+    private const string ServerVersion = "0.4.1";
     private const string ProtocolVersion = "2024-11-05";
     private const string ServerInstructions =
         "CircaTakt exposes pre-aggregated, zero-window-title desktop rhythm context (process names & durations only; no window titles, URLs, keystrokes, or screenshots). " +
