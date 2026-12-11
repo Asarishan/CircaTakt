@@ -49,7 +49,7 @@ public sealed class TagDef
 
     /// <summary>
     /// 语义角色：focus | entertainment | communication | other
-    /// 用于计算专注连续块、有效切换及浏览器并行覆盖优先级。
+    /// 用于计算专注连续块及浏览器并行覆盖优先级。
     /// </summary>
     [JsonPropertyName("role")]
     public string Role { get; set; } = "other";
@@ -239,6 +239,9 @@ public sealed class DayReportDto
 
     [JsonPropertyName("switches")]
     public int Switches { get; set; }
+
+    [JsonPropertyName("block_switches")]
+    public int BlockSwitches { get; set; }
 
     [JsonPropertyName("max_streak_minutes")]
     public double MaxStreakMinutes { get; set; }
@@ -503,6 +506,15 @@ public sealed class AiBriefDto
 
     [JsonPropertyName("avg_daily_switches")]
     public double AvgDailySwitches { get; set; }
+
+    [JsonPropertyName("avg_hourly_switches")]
+    public double AvgHourlySwitches { get; set; }
+
+    [JsonPropertyName("total_block_switches")]
+    public int TotalBlockSwitches { get; set; }
+
+    [JsonPropertyName("avg_daily_block_switches")]
+    public double AvgDailyBlockSwitches { get; set; }
 
     [JsonPropertyName("max_focus_streak_minutes")]
     public double MaxFocusStreakMinutes { get; set; }

@@ -185,7 +185,7 @@ public sealed class McpStdioServer
             new JsonObject
             {
                 ["name"] = "get_rhythm_brief",
-                ["description"] = "Get a pre-aggregated, zero-window-title, zero-path personal time rhythm brief (~500-900 tokens in markdown) with active window, 5-period rhythm, debounced focus switches, max streak, top apps, companion sessions, notes, and goals gap.",
+                ["description"] = "Get a pre-aggregated, zero-window-title, zero-path personal time rhythm brief (~500-900 tokens in markdown) with active window, 5-period rhythm, real app switches & 5-min block switches, max streak, top apps, companion sessions, notes, and goals gap.",
                 ["annotations"] = ReadOnlyAnnotations(),
                 ["inputSchema"] = new JsonObject
                 {
@@ -481,14 +481,18 @@ public sealed class McpStdioServer
 
                 var cfg = _store.Snapshot();
                 var tm = cfg.Tags.ToDictionary(t => t.Id, t => t.Name, StringComparer.OrdinalIgnoreCase);
+                double dayTotalMin = Math.Round(day.Totals.Values.Sum(), 1);
+                double dayHourlySw = dayTotalMin >= 5 ? Math.Round(day.Switches / (dayTotalMin / 60.0), 1) : 0;
                 if (string.Equals(fmt, "detailed", StringComparison.OrdinalIgnoreCase))
                 {
                     text = JsonSerializer.Serialize(new
                     {
                         day = day.Day,
                         weekday = day.Wd,
-                        total_minutes = Math.Round(day.Totals.Values.Sum(), 1),
+                        total_minutes = dayTotalMin,
                         switches = day.Switches,
+                        hourly_switches = dayHourlySw,
+                        block_switches = day.BlockSwitches,
                         max_streak_minutes = day.MaxStreakMinutes,
                         slices = day.Timeline.Select(s => new
                         {
@@ -503,7 +507,7 @@ public sealed class McpStdioServer
                 {
                     var sb = new StringBuilder();
                     sb.AppendLine($"# {day.Day} ({day.Wd}) 时间切片");
-                    sb.AppendLine($"总计 {Math.Round(day.Totals.Values.Sum(), 1)}m · 最长专注 {day.MaxStreakMinutes}m · 有效切窗 {day.Switches} 次");
+                    sb.AppendLine($"总计 {dayTotalMin}m · 最长专注 {day.MaxStreakMinutes}m · 切窗 {day.Switches} 次（约 {dayHourlySw} 次/时 · 场景切换 {day.BlockSwitches} 次）");
                     foreach (var s in day.Timeline)
                     {
                         string st = $"{s.StartMin / 60:D2}:{s.StartMin % 60:D2}";

@@ -12,7 +12,6 @@ namespace CircaTakt.Core;
 public sealed class ReportEngine
 {
     private static readonly string[] WdNames = { "周日", "周一", "周二", "周三", "周四", "周五", "周六" };
-    private const int ModeConfirmSec = 180;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -265,6 +264,7 @@ public sealed class ReportEngine
             Totals = totals,
             IdleMinutes = 0,
             Switches = 0,
+            BlockSwitches = 0,
             MaxStreakMinutes = 0,
             Hourly = new Dictionary<string, Dictionary<string, double>>(),
             Timeline = new List<TimeSliceDto>(),
@@ -291,9 +291,7 @@ public sealed class ReportEngine
         var bgCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
 
-        string? confirmedMode = null;
-        string? pendingMode = null;
-        int pendingSec = 0;
+        string? prevAppKey = null;
         int switches = 0;
         int maxStreak = 0;
         int curStreak = 0;
@@ -317,7 +315,11 @@ public sealed class ReportEngine
             if (res.Source == "idle")
             {
                 idleSec += dur;
-                if (dur >= 900) curStreak = 0;
+                if (dur >= 900)
+                {
+                    curStreak = 0;
+                    prevAppKey = null; // 长时间离开后重新坐回电脑不计为一次切窗
+                }
                 continue;
             }
             if (res.Source is "system" or "ignore")
@@ -353,6 +355,11 @@ public sealed class ReportEngine
             }
 
             var disp = string.IsNullOrWhiteSpace(res.DisplayName) ? ev.Process : res.DisplayName;
+            // 真实切窗：统计全部有效采样中的前台软件切换（排除系统/忽略/空闲，5 秒采样间隔已自然过滤 1-2 秒瞬时误触）
+            if (prevAppKey != null && !string.Equals(prevAppKey, disp, StringComparison.OrdinalIgnoreCase))
+                switches++;
+            prevAppKey = disp;
+
             procSec[disp] = procSec.GetValueOrDefault(disp) + dur;
             if (!string.IsNullOrWhiteSpace(ev.Path) && !procPath.ContainsKey(disp))
                 procPath[disp] = ev.Path;
@@ -364,30 +371,6 @@ public sealed class ReportEngine
             ptMap[tid] = ptMap.GetValueOrDefault(tid) + dur;
 
             var role = tagRoleMap.GetValueOrDefault(tid, "other");
-            string? mode = role == "focus" ? "FOCUS" : (role == "entertainment" ? "PLAY" : null);
-
-            if (mode != null)
-            {
-                if (mode == confirmedMode)
-                {
-                    pendingMode = null;
-                    pendingSec = 0;
-                }
-                else
-                {
-                    if (mode == pendingMode) pendingSec += dur;
-                    else { pendingMode = mode; pendingSec = dur; }
-
-                    if (pendingSec >= ModeConfirmSec)
-                    {
-                        if (confirmedMode != null) switches++;
-                        confirmedMode = mode;
-                        pendingMode = null;
-                        pendingSec = 0;
-                    }
-                }
-            }
-
             if (role == "focus")
             {
                 curStreak += dur;
@@ -464,6 +447,13 @@ public sealed class ReportEngine
             }
         }
 
+        int blockSwitches = 0;
+        for (int i = 1; i < timeline.Count; i++)
+        {
+            if (!string.Equals(timeline[i].TagId, timeline[i - 1].TagId, StringComparison.OrdinalIgnoreCase))
+                blockSwitches++;
+        }
+
         var aliasMap = (cfg.LifecycleApps ?? new())
             .Where(r => !string.IsNullOrWhiteSpace(r.Process))
             .GroupBy(r => r.Process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? r.Process : r.Process + ".exe", StringComparer.OrdinalIgnoreCase)
@@ -488,6 +478,7 @@ public sealed class ReportEngine
             Totals = totalsMin,
             IdleMinutes = Math.Round(idleSec / 60.0, 1),
             Switches = switches,
+            BlockSwitches = blockSwitches,
             MaxStreakMinutes = Math.Round(maxStreak / 60.0, 1),
             Hourly = hourlyOut,
             Timeline = timeline,

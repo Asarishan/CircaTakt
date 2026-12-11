@@ -365,6 +365,9 @@ public sealed class ReportArchiveService
 
         int totalSwitches = statDays.Sum(d => d.Switches);
         double avgSwitches = Math.Round(totalSwitches / (double)denomDays, 1);
+        double avgHourlySwitches = statTotalMin >= 5 ? Math.Round(totalSwitches / (statTotalMin / 60.0), 1) : 0;
+        int totalBlockSwitches = statDays.Sum(d => d.BlockSwitches);
+        double avgBlockSwitches = Math.Round(totalBlockSwitches / (double)denomDays, 1);
         double maxStreak = statDays.Count > 0 ? Math.Round(statDays.Max(d => d.MaxStreakMinutes), 1) : 0;
 
         // Top 软件聚合（与 get_app_breakdown 共用底座，且绝不输出本机绝对路径）
@@ -425,6 +428,9 @@ public sealed class ReportArchiveService
             AvgDeltaPct = deltaPct,
             TotalSwitches = totalSwitches,
             AvgDailySwitches = avgSwitches,
+            AvgHourlySwitches = avgHourlySwitches,
+            TotalBlockSwitches = totalBlockSwitches,
+            AvgDailyBlockSwitches = avgBlockSwitches,
             MaxFocusStreakMinutes = maxStreak,
             LateNightMinutes = lateNightMin,
             LateNightDays = lateNightDays,
@@ -527,7 +533,7 @@ public sealed class ReportArchiveService
             string cutoff = b.GeneratedAt.Length >= 16 ? b.GeneratedAt.Substring(11, 5) : b.GeneratedAt;
             sb.AppendLine($"- **统计周期**：{b.PeriodStart}（今日进行中，截至 {cutoff}）");
             sb.AppendLine($"- **今日累计**：{FmtShort(b.TotalMinutes)}");
-            sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 切窗（180 秒有效切换）**{b.TotalSwitches} 次**");
+            sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 真实切窗 **{b.TotalSwitches} 次**（约 {b.AvgHourlySwitches} 次/时 · 场景切换 {b.TotalBlockSwitches} 次）");
             sb.AppendLine($"- **活跃时段**：{b.TypicalStart} – {b.TypicalEnd} · 凌晨 00:00–05:00 累计 **{FmtShort(b.LateNightMinutes)}**");
         }
         else
@@ -537,7 +543,7 @@ public sealed class ReportArchiveService
                 : (b.StatsIncludeToday ? "（含今日进行中）" : "");
             sb.AppendLine($"- **统计周期**：{b.PeriodStart} 至 {b.PeriodEnd}（统计 {b.StatsDays} 天，已完成 {b.CompletedDays} 天{todayNote}）");
             sb.AppendLine($"- **日均使用**：{FmtShort(b.DailyAvgMinutes)}{deltaTxt} · 累计 {FmtShort(b.TotalMinutes)}");
-            sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 日均切窗（180 秒有效切换）**{b.AvgDailySwitches} 次**");
+            sb.AppendLine($"- **专注情况**：最长连续专注 **{FmtShort(b.MaxFocusStreakMinutes)}** · 日均切窗 **{b.AvgDailySwitches} 次**（约 {b.AvgHourlySwitches} 次/时 · 场景切换 {b.AvgDailyBlockSwitches} 次/天）");
             sb.AppendLine($"- **活跃时段**：常见 {b.TypicalStart} – {b.TypicalEnd} · 凌晨 00:00–05:00 累计 **{FmtShort(b.LateNightMinutes)}**{lateDaysNote}");
         }
         sb.AppendLine();
@@ -1366,7 +1372,12 @@ public sealed class ReportArchiveService
         string primaryKpiLabel = b.IsPartialDay ? "今日累计" : "日均使用";
         string primaryKpiSub = b.IsPartialDay ? "截至当前实时累计" : $"累计 {FmtShort(b.TotalMinutes)}";
         string switchKpiLabel = b.IsPartialDay ? "今日切窗" : "日均切窗";
-        string switchKpiVal = b.IsPartialDay ? b.TotalSwitches.ToString(CultureInfo.InvariantCulture) : b.AvgDailySwitches.ToString(CultureInfo.InvariantCulture);
+        string switchKpiVal = b.IsPartialDay
+            ? b.TotalSwitches.ToString(CultureInfo.InvariantCulture)
+            : Math.Round(b.AvgDailySwitches).ToString(CultureInfo.InvariantCulture);
+        string switchKpiSub = b.IsPartialDay
+            ? $"约 {b.AvgHourlySwitches:0.#} 次/时 · 场景切换 {b.TotalBlockSwitches} 次"
+            : $"约 {b.AvgHourlySwitches:0.#} 次/时 · 场景切换 {Math.Round(b.AvgDailyBlockSwitches)} 次";
 
         string themeAttr = isDark ? "dark" : "light";
 
@@ -1557,7 +1568,7 @@ public sealed class ReportArchiveService
     <div class="kpi-card">
       <div class="kpi-lbl">{{switchKpiLabel}}</div>
       <div class="kpi-val num">{{switchKpiVal}} <span style="font-size:11px;font-weight:500">次</span></div>
-      <div class="kpi-sub">180 秒有效切换</div>
+      <div class="kpi-sub">{{H(switchKpiSub)}}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-lbl">活跃时段</div>
