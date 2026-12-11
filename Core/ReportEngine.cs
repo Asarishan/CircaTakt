@@ -290,6 +290,8 @@ public sealed class ReportEngine
         var bgSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var bgCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
+        int consecutiveIdleSec = 0;
+        DateTimeOffset? lastActiveEnd = null;
 
         string? prevAppKey = null;
         int switches = 0;
@@ -315,20 +317,34 @@ public sealed class ReportEngine
             if (res.Source == "idle")
             {
                 idleSec += dur;
-                if (dur >= 900)
+                consecutiveIdleSec += dur;
+                if (consecutiveIdleSec >= 900)
                 {
                     curStreak = 0;
-                    prevAppKey = null; // 长时间离开后重新坐回电脑不计为一次切窗
+                    prevAppKey = null; // 连续空闲 >=15 分钟后重新坐回电脑，打断专注块且不计切窗
                 }
                 continue;
             }
             if (res.Source is "system" or "ignore")
                 continue;
 
+            consecutiveIdleSec = 0;
+            bool parsedStart = DateTimeOffset.TryParse(ev.Start, out var startTs);
+            if (parsedStart)
+            {
+                // 休眠/关机/重启造成 >=15 分钟的记录空白同样断开专注块与切窗链
+                if (lastActiveEnd.HasValue && (startTs - lastActiveEnd.Value).TotalSeconds >= 900)
+                {
+                    curStreak = 0;
+                    prevAppKey = null;
+                }
+                lastActiveEnd = DateTimeOffset.TryParse(ev.End, out var endTs) ? endTs : startTs.AddSeconds(dur);
+            }
+
             var tid = validTagIds.Contains(res.TagId) ? res.TagId : RuleEngine.UntaggedId;
             tagSec[tid] = tagSec.GetValueOrDefault(tid) + dur;
 
-            if (DateTimeOffset.TryParse(ev.Start, out var startTs))
+            if (parsedStart)
             {
                 int h = startTs.Hour;
                 if (!hourlySec.TryGetValue(h, out var hMap))

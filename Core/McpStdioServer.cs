@@ -604,6 +604,9 @@ public sealed class McpStdioServer
                 using var doc = JsonDocument.Parse(args.ToJsonString(McpJson));
                 var result = _archive.ApplyAgentClassification(doc.RootElement, requireConfirm: true, confirmToken: confirmToken);
                 text = JsonSerializer.Serialize(result, McpJson);
+                using var resDoc = JsonDocument.Parse(text);
+                if (resDoc.RootElement.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.False)
+                    return ToolResult(idNode, text, isError: true);
                 break;
             }
             default:

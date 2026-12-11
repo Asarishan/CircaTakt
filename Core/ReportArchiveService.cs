@@ -991,8 +991,7 @@ public sealed class ReportArchiveService
                 };
             }
 
-            if (string.IsNullOrWhiteSpace(confirmToken)
-                || !string.Equals(confirmToken.Trim(), expectedToken, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(confirmToken))
             {
                 return new
                 {
@@ -1011,6 +1010,17 @@ public sealed class ReportArchiveService
                     },
                     unchanged,
                     skipped
+                };
+            }
+
+            if (!string.Equals(confirmToken.Trim(), expectedToken, StringComparison.OrdinalIgnoreCase))
+            {
+                return new
+                {
+                    ok = false,
+                    applied = false,
+                    error = "invalid_confirm_token",
+                    message = $"Invalid confirm_token '{confirmToken.Trim()}'. Re-run without confirm_token to preview the latest diff and obtain a fresh token."
                 };
             }
         }
