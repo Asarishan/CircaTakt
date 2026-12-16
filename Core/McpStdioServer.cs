@@ -21,7 +21,8 @@ public enum McpWriteMode
 public sealed class McpStdioServer
 {
     private const string ServerName = "circatakt";
-    private const string ServerVersion = "0.4.1";
+    private const string ServerVersion = "0.5.0";
+    private const int MaxFrameBytes = 16 * 1024 * 1024;
     private const string ProtocolVersion = "2024-11-05";
     private const string ServerInstructions =
         "CircaTakt exposes pre-aggregated, zero-window-title desktop rhythm context (process names & durations only; no window titles, URLs, keystrokes, or screenshots). " +
@@ -63,44 +64,64 @@ public sealed class McpStdioServer
     public void Run()
     {
         // 注意：WinExe 在重定向管道下没有控制台句柄，切勿调用 Console.InputEncoding / OutputEncoding，
-        // 直接使用 OpenStandardInput/Output + UTF-8 无 BOM 包装即可原生兼容所有 MCP 客户端。
+        // 直接使用 OpenStandardInput/Output + 原始字节流读取（兼容标准换行 JSON-RPC 与精确字节计数的 Content-Length 帧头，含中文无截断）。
         using var stdin = Console.OpenStandardInput();
         using var stdout = Console.OpenStandardOutput();
-        using var reader = new StreamReader(stdin, new UTF8Encoding(false));
         using var writer = new StreamWriter(stdout, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
 
-        string? line;
-        while ((line = reader.ReadLine()) != null)
+        try
         {
-            line = line.Trim();
-            if (line.Length == 0) continue;
-
-            // 兼容 LSP 风格 Content-Length 帧头与标准换行分隔 JSON-RPC
-            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+            while (true)
             {
-                if (int.TryParse(line.Substring(15).Trim(), out int len) && len > 0)
+                string? line = ReadLineUtf8(stdin);
+                if (line == null) break;
+                line = line.Trim();
+                if (line.Length == 0) continue;
+
+                if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                 {
-                    // 跳过空行
+                    bool validLength = int.TryParse(line.Substring(15).Trim(), out int byteLen)
+                        && byteLen > 0
+                        && byteLen <= MaxFrameBytes;
                     string? hdr;
-                    while ((hdr = reader.ReadLine()) != null && hdr.Length > 0) { }
-                    var buf = new char[len];
-                    int read = 0;
-                    while (read < len)
+                    while ((hdr = ReadLineUtf8(stdin)) != null && hdr.Trim().Length > 0) { }
+                    if (!validLength)
                     {
-                        int n = reader.Read(buf, read, len - read);
+                        writer.WriteLine(Err(null, -32600, "Invalid Content-Length header."));
+                        continue;
+                    }
+                    var buf = new byte[byteLen];
+                    int read = 0;
+                    while (read < byteLen)
+                    {
+                        int n = stdin.Read(buf, read, byteLen - read);
                         if (n <= 0) break;
                         read += n;
                     }
-                    line = new string(buf, 0, read);
+                    if (read != byteLen) break;
+                    line = Encoding.UTF8.GetString(buf, 0, read);
                 }
-            }
 
-            string? response = HandleMessage(line);
-            if (!string.IsNullOrEmpty(response))
-            {
-                writer.WriteLine(response);
+                string? response = HandleMessage(line);
+                if (!string.IsNullOrEmpty(response))
+                    writer.WriteLine(response);
             }
         }
+        catch (IOException) { }
+        catch (OutOfMemoryException) { }
+    }
+
+    private static string? ReadLineUtf8(Stream stream)
+    {
+        var bytes = new List<byte>(128);
+        int b;
+        while ((b = stream.ReadByte()) != -1)
+        {
+            if (b == '\n') break;
+            if (b != '\r') bytes.Add((byte)b);
+        }
+        if (b == -1 && bytes.Count == 0) return null;
+        return Encoding.UTF8.GetString(bytes.ToArray());
     }
 
     private string? HandleMessage(string json)
@@ -511,7 +532,8 @@ public sealed class McpStdioServer
                     foreach (var s in day.Timeline)
                     {
                         string st = $"{s.StartMin / 60:D2}:{s.StartMin % 60:D2}";
-                        string et = $"{Math.Min(1439, s.EndMin) / 60:D2}:{Math.Min(1439, s.EndMin) % 60:D2}";
+                        int em = Math.Min(1440, s.EndMin);
+                        string et = $"{em / 60:D2}:{em % 60:D2}";
                         sb.AppendLine($"- {st}–{et} [{tm.GetValueOrDefault(s.TagId, "未分类")}] ({s.EndMin - s.StartMin}m)");
                     }
                     text = sb.ToString();
@@ -636,10 +658,10 @@ public sealed class McpStdioServer
         ["result"] = result
     }.ToJsonString(McpJson);
 
-    private static string Err(JsonNode idNode, int code, string message) => new JsonObject
+    private static string Err(JsonNode? idNode, int code, string message) => new JsonObject
     {
         ["jsonrpc"] = "2.0",
-        ["id"] = idNode.DeepClone(),
+        ["id"] = idNode?.DeepClone(),
         ["error"] = new JsonObject
         {
             ["code"] = code,

@@ -61,7 +61,11 @@ internal static class Program
         using var server = new LocalServer(store, tracker, reports);
 
         server.Start(preferredPort);
-        tracker.Start();
+        // 仅由持有单实例锁的主实例启动采集器，防止 --headless 与常驻实例双写同一日志目录导致时长翻倍
+        if (isFirstInstance)
+        {
+            tracker.Start();
+        }
 
         if (headless)
         {

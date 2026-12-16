@@ -18,7 +18,7 @@ namespace CircaTakt.Core;
 /// </summary>
 public sealed class LocalServer : IDisposable
 {
-    private const string AppVersion = "0.4.1";
+    private const string AppVersion = "0.5.0";
     private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -33,6 +33,8 @@ public sealed class LocalServer : IDisposable
     private readonly HttpListener _listener = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly byte[] _indexHtmlBytes;
+    private readonly byte[] _endfieldCssBytes;
+    private readonly byte[] _endfieldJsBytes;
     private readonly ConcurrentDictionary<string, byte[]?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
     private Task? _loopTask;
 
@@ -47,7 +49,9 @@ public sealed class LocalServer : IDisposable
         _tracker = tracker;
         _reports = reports;
         _archive = new ReportArchiveService(store, reports);
-        _indexHtmlBytes = LoadEmbeddedIndexHtml();
+        _indexHtmlBytes = LoadEmbeddedAsset("index.html", "<html><body><h1>CircaTakt UI resource missing</h1></body></html>");
+        _endfieldCssBytes = LoadEmbeddedAsset("endfield-hud.css", "/* Endfield HUD stylesheet */");
+        _endfieldJsBytes = LoadEmbeddedAsset("endfield-hud.js", "/* Endfield HUD script */");
     }
 
     public void Start(int? preferredPort = null)
@@ -67,10 +71,10 @@ public sealed class LocalServer : IDisposable
         return port;
     }
 
-    private static byte[] LoadEmbeddedIndexHtml()
+    private static byte[] LoadEmbeddedAsset(string fileName, string fallback)
     {
         var asm = Assembly.GetExecutingAssembly();
-        const string resName = "CircaTakt.UI.WebAssets.index.html";
+        var resName = $"CircaTakt.UI.WebAssets.{fileName}";
         using var stream = asm.GetManifestResourceStream(resName);
         if (stream != null)
         {
@@ -79,11 +83,11 @@ public sealed class LocalServer : IDisposable
             return ms.ToArray();
         }
         // 开发兜底：从磁盘相对路径加载
-        var diskPath = Path.Combine(AppContext.BaseDirectory, "UI", "WebAssets", "index.html");
+        var diskPath = Path.Combine(AppContext.BaseDirectory, "UI", "WebAssets", fileName);
         if (File.Exists(diskPath))
             return File.ReadAllBytes(diskPath);
 
-        return Encoding.UTF8.GetBytes("<html><body><h1>CircaTakt UI resource missing</h1></body></html>");
+        return Encoding.UTF8.GetBytes(fallback);
     }
 
     private async Task ServeLoopAsync(CancellationToken ct)
@@ -111,15 +115,46 @@ public sealed class LocalServer : IDisposable
 
         try
         {
+            var expectedHost = $"127.0.0.1:{Port}";
+            var expectedLocalhost = $"localhost:{Port}";
+            var host = req.Headers["Host"];
+            if (!string.IsNullOrEmpty(host)
+                && !string.Equals(host, expectedHost, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(host, expectedLocalhost, StringComparison.OrdinalIgnoreCase))
+            {
+                res.StatusCode = 403;
+                await WriteJsonAsync(res, new { error = "Forbidden" });
+                return;
+            }
+
+            var origin = req.Headers["Origin"];
+            if (!string.IsNullOrEmpty(origin)
+                && !string.Equals(origin, $"http://127.0.0.1:{Port}", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(origin, $"http://localhost:{Port}", StringComparison.OrdinalIgnoreCase))
+            {
+                res.StatusCode = 403;
+                await WriteJsonAsync(res, new { error = "Forbidden" });
+                return;
+            }
+
             var path = req.Url?.AbsolutePath ?? "/";
             var method = req.HttpMethod.ToUpperInvariant();
 
             if (method == "GET" && (path == "/" || path == "/index.html"))
             {
-                res.ContentType = "text/html; charset=utf-8";
-                res.ContentLength64 = _indexHtmlBytes.Length;
-                await res.OutputStream.WriteAsync(_indexHtmlBytes);
-                res.Close();
+                await WriteBytesAsync(res, _indexHtmlBytes, "text/html; charset=utf-8");
+                return;
+            }
+
+            if (method == "GET" && path == "/endfield-hud.css")
+            {
+                await WriteBytesAsync(res, _endfieldCssBytes, "text/css; charset=utf-8");
+                return;
+            }
+
+            if (method == "GET" && path == "/endfield-hud.js")
+            {
+                await WriteBytesAsync(res, _endfieldJsBytes, "application/javascript; charset=utf-8");
                 return;
             }
 
@@ -134,10 +169,7 @@ public sealed class LocalServer : IDisposable
                     return;
                 }
                 res.Headers["Cache-Control"] = "public, max-age=3600";
-                res.ContentType = "image/png";
-                res.ContentLength64 = png.Length;
-                await res.OutputStream.WriteAsync(png);
-                res.Close();
+                await WriteBytesAsync(res, png, "image/png");
                 return;
             }
 
@@ -365,6 +397,10 @@ public sealed class LocalServer : IDisposable
                         var th = v7.GetString()?.Trim().ToLowerInvariant();
                         cfg.Theme = th is "light" or "system" ? th : "dark";
                     }
+                    if (patch.TryGetProperty("ui_skin", out var vSkin) && vSkin.ValueKind == JsonValueKind.String)
+                    {
+                        cfg.UiSkin = ConfigStore.NormalizeUiSkin(vSkin.GetString());
+                    }
                     if (patch.TryGetProperty("rhythm_goals", out var rgEl) && rgEl.ValueKind == JsonValueKind.Object)
                     {
                         cfg.RhythmGoals ??= new RhythmGoals();
@@ -404,13 +440,30 @@ public sealed class LocalServer : IDisposable
 
                 if (!string.IsNullOrEmpty(proc))
                 {
+                    bool invalidTag = false;
                     _store.Update(cfg =>
                     {
                         if (string.IsNullOrEmpty(tagId) || tagId == "__auto__")
+                        {
                             cfg.ManualRules.Remove(proc);
+                        }
+                        else if (string.Equals(tagId, RuleEngine.IgnoreTagId, StringComparison.OrdinalIgnoreCase)
+                            || cfg.Tags.Any(t => string.Equals(t.Id, tagId, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            var canonical = cfg.Tags.FirstOrDefault(t => string.Equals(t.Id, tagId, StringComparison.OrdinalIgnoreCase))?.Id ?? RuleEngine.IgnoreTagId;
+                            cfg.ManualRules[proc] = canonical;
+                        }
                         else
-                            cfg.ManualRules[proc] = tagId;
+                        {
+                            invalidTag = true;
+                        }
                     });
+                    if (invalidTag)
+                    {
+                        res.StatusCode = 400;
+                        await WriteJsonAsync(res, new { ok = false, error = "unknown_tag_id" });
+                        return;
+                    }
                 }
                 await WriteJsonAsync(res, new { ok = true });
                 return;
@@ -443,12 +496,27 @@ public sealed class LocalServer : IDisposable
                 var body = await ReadJsonBodyAsync<PathRule>(req);
                 if (body != null && !string.IsNullOrWhiteSpace(body.ProcessContains) && !string.IsNullOrWhiteSpace(body.TagId))
                 {
+                    bool invalidTag = false;
                     body.Id = string.IsNullOrWhiteSpace(body.Id) ? Guid.NewGuid().ToString("N")[..8] : body.Id;
                     _store.Update(cfg =>
                     {
+                        bool valid = string.Equals(body.TagId, RuleEngine.IgnoreTagId, StringComparison.OrdinalIgnoreCase)
+                            || cfg.Tags.Any(t => string.Equals(t.Id, body.TagId, StringComparison.OrdinalIgnoreCase));
+                        if (!valid)
+                        {
+                            invalidTag = true;
+                            return;
+                        }
+                        body.TagId = cfg.Tags.FirstOrDefault(t => string.Equals(t.Id, body.TagId, StringComparison.OrdinalIgnoreCase))?.Id ?? RuleEngine.IgnoreTagId;
                         cfg.PathRules.RemoveAll(r => r.Id == body.Id);
                         cfg.PathRules.Add(body);
                     });
+                    if (invalidTag)
+                    {
+                        res.StatusCode = 400;
+                        await WriteJsonAsync(res, new { ok = false, error = "unknown_tag_id" });
+                        return;
+                    }
                 }
                 await WriteJsonAsync(res, _store.Snapshot().PathRules);
                 return;
@@ -547,8 +615,9 @@ public sealed class LocalServer : IDisposable
                         if (target != null && !target.Builtin)
                         {
                             cfg.Tags.Remove(target);
-                            foreach (var k in cfg.ManualRules.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
+                            foreach (var k in cfg.ManualRules.Where(kv => string.Equals(kv.Value, id, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToList())
                                 cfg.ManualRules.Remove(k);
+                            cfg.PathRules.RemoveAll(r => string.Equals(r.TagId, id, StringComparison.OrdinalIgnoreCase));
                         }
                     });
                 }
@@ -565,10 +634,7 @@ public sealed class LocalServer : IDisposable
                 if (string.Equals(fmt, "md", StringComparison.OrdinalIgnoreCase) || string.Equals(fmt, "markdown", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = Encoding.UTF8.GetBytes(brief.Markdown);
-                    res.ContentType = "text/markdown; charset=utf-8";
-                    res.ContentLength64 = bytes.Length;
-                    await res.OutputStream.WriteAsync(bytes);
-                    res.Close();
+                    await WriteBytesAsync(res, bytes, "text/markdown; charset=utf-8");
                     return;
                 }
                 await WriteJsonAsync(res, brief);
@@ -642,10 +708,7 @@ public sealed class LocalServer : IDisposable
                             res.StatusCode = 404; res.Close(); return;
                         }
                         var bytes = await File.ReadAllBytesAsync(htmlPath);
-                        res.ContentType = "text/html; charset=utf-8";
-                        res.ContentLength64 = bytes.Length;
-                        await res.OutputStream.WriteAsync(bytes);
-                        res.Close();
+                        await WriteBytesAsync(res, bytes, "text/html; charset=utf-8");
                         return;
                     }
 
@@ -676,10 +739,7 @@ public sealed class LocalServer : IDisposable
                         var mdPath = _archive.GetReportFilePath(id, "brief.md");
                         if (mdPath == null || !File.Exists(mdPath)) { res.StatusCode = 404; res.Close(); return; }
                         var bytes = await File.ReadAllBytesAsync(mdPath);
-                        res.ContentType = "text/markdown; charset=utf-8";
-                        res.ContentLength64 = bytes.Length;
-                        await res.OutputStream.WriteAsync(bytes);
-                        res.Close();
+                        await WriteBytesAsync(res, bytes, "text/markdown; charset=utf-8");
                         return;
                     }
 
@@ -719,8 +779,9 @@ public sealed class LocalServer : IDisposable
         }
         catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine(ex);
             res.StatusCode = 500;
-            await WriteJsonAsync(res, new { error = ex.Message });
+            await WriteJsonAsync(res, new { error = "Internal server error" });
         }
     }
 
@@ -755,6 +816,11 @@ public sealed class LocalServer : IDisposable
 
     private static async Task<T?> ReadJsonBodyAsync<T>(HttpListenerRequest req)
     {
+        var contentType = req.Headers["Content-Type"];
+        if (!string.IsNullOrEmpty(contentType)
+            && !contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase))
+            return default;
+
         using var sr = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
         var raw = await sr.ReadToEndAsync();
         if (string.IsNullOrWhiteSpace(raw)) return default;
@@ -764,7 +830,12 @@ public sealed class LocalServer : IDisposable
     private static async Task WriteJsonAsync(HttpListenerResponse res, object obj)
     {
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(obj));
-        res.ContentType = "application/json; charset=utf-8";
+        await WriteBytesAsync(res, bytes, "application/json; charset=utf-8");
+    }
+
+    private static async Task WriteBytesAsync(HttpListenerResponse res, byte[] bytes, string contentType)
+    {
+        res.ContentType = contentType;
         res.ContentLength64 = bytes.Length;
         await res.OutputStream.WriteAsync(bytes);
         res.Close();

@@ -150,6 +150,9 @@ public sealed class AppConfig
     [JsonPropertyName("theme")]
     public string Theme { get; set; } = "dark"; // dark | light
 
+    [JsonPropertyName("ui_skin")]
+    public string UiSkin { get; set; } = "classic"; // classic | endfield
+
     /// <summary>
     /// 可选：个人节律基线（静默提供给复盘报告与 MCP 对照计划与实际，不在主界面弹刺眼红字）
     /// </summary>
@@ -299,6 +302,17 @@ public sealed class ProcStatDto
 
     [JsonPropertyName("path")]
     public string Path { get; set; } = "";
+
+    [JsonPropertyName("tag_minutes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, double>? TagMinutes { get; set; }
+
+    [JsonPropertyName("browser_coactive_minutes")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double BrowserCoactiveMinutes { get; set; }
+
+    [JsonPropertyName("attribution")]
+    public string Attribution { get; set; } = "direct";
 }
 
 public sealed class WeekOptionDto

@@ -59,6 +59,23 @@ public static class Win32Interop
     [DllImport("kernel32.dll")]
     private static extern uint GetTickCount();
 
+    [DllImport("kernel32.dll")]
+    private static extern bool QueryUnbiasedInterruptTime(out ulong unbiasedTime);
+
+    /// <summary>
+    /// 返回不含系统休眠/睡眠时间的单调运行秒数，用于识别休眠唤醒或墙钟跳变。
+    /// </summary>
+    public static double GetUnbiasedUptimeSeconds()
+    {
+        try
+        {
+            if (QueryUnbiasedInterruptTime(out ulong ticks100ns))
+                return ticks100ns / 10_000_000.0;
+        }
+        catch { }
+        return Environment.TickCount64 / 1000.0;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
 

@@ -212,7 +212,9 @@ public sealed class ConfigStore
         {
             ReloadIfExternalModifiedLocked();
             var json = JsonSerializer.Serialize(_config, JsonOpts);
-            return JsonSerializer.Deserialize<AppConfig>(json, JsonOpts) ?? CreateDefaultConfig();
+            var snap = JsonSerializer.Deserialize<AppConfig>(json, JsonOpts) ?? CreateDefaultConfig();
+            EnsureRequiredTags(snap);
+            return snap;
         }
     }
 
@@ -271,10 +273,32 @@ public sealed class ConfigStore
 
     private void SaveInternal(AppConfig cfg)
     {
-        var tmp = ConfigPath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(cfg, JsonOpts));
-        File.Move(tmp, ConfigPath, overwrite: true);
-        try { _configMtimeUtc = File.GetLastWriteTimeUtc(ConfigPath); } catch { }
+        Directory.CreateDirectory(DataDir);
+        var payload = JsonSerializer.Serialize(cfg, JsonOpts);
+        Exception? lastErr = null;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            var tmp = $"{ConfigPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(tmp, payload, new System.Text.UTF8Encoding(false));
+                File.Move(tmp, ConfigPath, overwrite: true);
+                try { _configMtimeUtc = File.GetLastWriteTimeUtc(ConfigPath); } catch { }
+                return;
+            }
+            catch (IOException ex)
+            {
+                lastErr = ex;
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                Thread.Sleep(25 * (attempt + 1));
+            }
+            catch
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                throw;
+            }
+        }
+        if (lastErr != null) throw lastErr;
     }
 
     private static AppConfig CreateDefaultConfig()
@@ -287,14 +311,51 @@ public sealed class ConfigStore
     private static void EnsureRequiredTags(AppConfig cfg)
     {
         cfg.Tags ??= new List<TagDef>();
-        cfg.ManualRules ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // 去重（按不区分大小写的 id），避免配置损坏时 ToDictionary 抛异常
+        var dedupTags = new List<TagDef>();
+        var seenTagIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in cfg.Tags)
+        {
+            if (t == null || string.IsNullOrWhiteSpace(t.Id)) continue;
+            if (seenTagIds.Add(t.Id.Trim()))
+            {
+                t.Id = t.Id.Trim();
+                dedupTags.Add(t);
+            }
+        }
+        cfg.Tags = dedupTags;
+
+        // 反序列化后 System.Text.Json 会生成默认大小写敏感字典，这里统一重建为小写键 + OrdinalIgnoreCase
+        var normManual = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (cfg.ManualRules != null)
+        {
+            foreach (var kv in cfg.ManualRules)
+            {
+                var k = (kv.Key ?? "").Trim().ToLowerInvariant();
+                var v = (kv.Value ?? "").Trim();
+                if (!string.IsNullOrEmpty(k) && !string.IsNullOrEmpty(v))
+                    normManual[k] = v;
+            }
+        }
+        cfg.ManualRules = normManual;
+        cfg.BrowserProcesses ??= new List<string>();
+        cfg.BrowserProcesses = cfg.BrowserProcesses.Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+        cfg.SystemIgnore ??= new List<string>();
+        cfg.SystemIgnore = cfg.SystemIgnore.Where(value => !string.IsNullOrWhiteSpace(value)).ToList();
+        cfg.LifecycleApps ??= new List<LifecycleWatchRule>();
+        cfg.LifecycleApps = cfg.LifecycleApps
+            .Where(rule => rule != null && !string.IsNullOrWhiteSpace(rule.Process)).ToList();
         cfg.PathRules ??= new List<PathRule>();
+        cfg.PathRules = cfg.PathRules
+            .Where(rule => rule != null && (!string.IsNullOrWhiteSpace(rule.ProcessContains)
+                || !string.IsNullOrWhiteSpace(rule.PathContains))).ToList();
+        cfg.UiSkin = NormalizeUiSkin(cfg.UiSkin);
         if (cfg.Tags.Count == 0)
         {
             cfg.Tags.AddRange(DefaultTags());
         }
         // 确保 untagged 兜底标签存在
-        if (!cfg.Tags.Any(t => t.Id == "untagged"))
+        if (!cfg.Tags.Any(t => string.Equals(t.Id, "untagged", StringComparison.OrdinalIgnoreCase)))
         {
             cfg.Tags.Add(new TagDef
             {
@@ -407,6 +468,9 @@ public sealed class ConfigStore
         }
         return true;
     }
+
+    public static string NormalizeUiSkin(string? skin)
+        => string.Equals(skin?.Trim(), "endfield", StringComparison.OrdinalIgnoreCase) ? "endfield" : "classic";
 
     public static bool ReadAutoStartStatus()
     {

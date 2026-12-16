@@ -52,7 +52,7 @@ public sealed class ReportEngine
 
     public Dictionary<string, List<(DateOnly Date, string FilePath)>> GroupByIsoWeek()
     {
-        var map = new SortedDictionary<string, List<(DateOnly, string)>>(StringComparer.Ordinal);
+        var map = new SortedDictionary<string, List<(DateOnly, string)>>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in ListLogFiles())
         {
             var wid = GetIsoWeekId(item.Date);
@@ -63,7 +63,7 @@ public sealed class ReportEngine
             }
             list.Add(item);
         }
-        return new Dictionary<string, List<(DateOnly, string)>>(map);
+        return new Dictionary<string, List<(DateOnly, string)>>(map, StringComparer.OrdinalIgnoreCase);
     }
 
     public List<string> ListArchivedWeeks()
@@ -100,8 +100,14 @@ public sealed class ReportEngine
             try
             {
                 var ev = JsonSerializer.Deserialize<FactEvent>(line, JsonOpts);
-                if (ev != null && (ev.Type == "focus_span" || ev.Type == "app_session") && ev.DurationSec > 0)
+                if (ev != null
+                    && (ev.Type == "focus_span" || ev.Type == "app_session")
+                    && ev.DurationSec > 0
+                    && !string.IsNullOrWhiteSpace(ev.Process)
+                    && DateTimeOffset.TryParse(ev.Start, out _))
                 {
+                    if (ev.Parallel != null)
+                        ev.Parallel = ev.Parallel.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
                     list.Add(ev);
                 }
             }
@@ -144,12 +150,13 @@ public sealed class ReportEngine
                 var d = startMonday.AddDays(i);
                 selected.Add((d, fileMap.GetValueOrDefault(d, "")));
             }
+            var displayEnd = startMonday.AddDays(27) > today ? today : startMonday.AddDays(27);
             rangeLabel = "近一个月（4 周）";
-            rangeSub = $"{startMonday:yyyy-MM-dd} 至 {startMonday.AddDays(27):yyyy-MM-dd} · 共 4 周";
+            rangeSub = $"{startMonday:yyyy-MM-dd} 至 {displayEnd:yyyy-MM-dd} · 共 4 周";
         }
         else if (range.StartsWith("week:", StringComparison.OrdinalIgnoreCase))
         {
-            var wid = range.Substring(5).Trim();
+            var wid = range.Substring(5).Trim().ToUpperInvariant();
             selected = weeksMap.TryGetValue(wid, out var wf) ? wf : new List<(DateOnly, string)>();
             rangeLabel = $"自然周 · {wid}";
             rangeSub = selected.Count > 0
@@ -170,8 +177,12 @@ public sealed class ReportEngine
                 : "暂无采集日志（后台正在记录中）";
         }
 
-        var tagRoleMap = cfg.Tags.ToDictionary(t => t.Id, t => t.Role, StringComparer.OrdinalIgnoreCase);
-        var validTagIds = new HashSet<string>(cfg.Tags.Select(t => t.Id), StringComparer.OrdinalIgnoreCase);
+        var tagRoleMap = cfg.Tags
+            .GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Role, StringComparer.OrdinalIgnoreCase);
+        var validTagIds = cfg.Tags
+            .GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
         var days = new List<DayReportDto>();
         var totalByTag = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -208,30 +219,23 @@ public sealed class ReportEngine
         }).ToList();
 
         var todayStr = today.ToString("yyyy-MM-dd");
-        bool includesIncompleteToday = days.Count > 1 && days.Any(d => d.Day == todayStr);
         var todayDay = days.FirstOrDefault(d => d.Day == todayStr);
         double todayMins = todayDay != null ? Math.Round(todayDay.Totals.Values.Sum(), 1) : 0;
+        bool includesIncompleteToday = days.Any(d => d.Day == todayStr);
 
+        // 仅统计已完整结束的非今日记录；若周期内只有今天有数据，则 CompletedDaysCount 保持 0，不把半天当完整一天
         var completedRecorded = days.Where(d =>
         {
-            double s = d.Totals.Values.Sum();
-            if (s <= 0) return false;
-            return !includesIncompleteToday || d.Day != todayStr;
+            if (d.Day == todayStr) return false;
+            return d.Totals.Values.Sum() > 0;
         }).ToList();
 
         var completedTotals = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var t in cfg.Tags) completedTotals[t.Id] = 0;
-        if (completedRecorded.Count > 0)
+        foreach (var d in completedRecorded)
         {
-            foreach (var d in completedRecorded)
-            {
-                foreach (var kv in d.Totals)
-                    completedTotals[kv.Key] = Math.Round(completedTotals.GetValueOrDefault(kv.Key) + kv.Value, 1);
-            }
-        }
-        else
-        {
-            foreach (var kv in totalByTag) completedTotals[kv.Key] = kv.Value;
+            foreach (var kv in d.Totals)
+                completedTotals[kv.Key] = Math.Round(completedTotals.GetValueOrDefault(kv.Key) + kv.Value, 1);
         }
 
         return new DashboardReportDto
@@ -245,7 +249,7 @@ public sealed class ReportEngine
             AvailableWeeks = weeksMap.Keys.Reverse().ToList(),
             WeekOptions = weekOpts,
             ArchivedWeeks = archived,
-            CompletedDaysCount = completedRecorded.Count > 0 ? completedRecorded.Count : Math.Max(1, days.Count(d => d.Totals.Values.Sum() > 0)),
+            CompletedDaysCount = completedRecorded.Count,
             CompletedTagTotals = completedTotals,
             IncludesIncompleteToday = includesIncompleteToday,
             TodayMinutes = todayMins
@@ -277,7 +281,7 @@ public sealed class ReportEngine
         string fp,
         AppConfig cfg,
         Dictionary<string, string> tagRoleMap,
-        HashSet<string> validTagIds)
+        Dictionary<string, string> validTagIds)
     {
         var events = ReadEventsFromFile(fp);
         var tagSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -286,9 +290,11 @@ public sealed class ReportEngine
         var slotSec = new Dictionary<string, int>?[288];
         var procSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var procTagSec = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+        var procCoactiveSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var procPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var bgSec = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var bgCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var browserSet = new HashSet<string>(cfg.BrowserProcesses ?? new(), StringComparer.OrdinalIgnoreCase);
         int idleSec = 0;
         int consecutiveIdleSec = 0;
         DateTimeOffset? lastActiveEnd = null;
@@ -300,101 +306,140 @@ public sealed class ReportEngine
 
         foreach (var ev in events)
         {
-            if (ev.Type == "app_session")
+            try
             {
-                if (!string.IsNullOrWhiteSpace(ev.Process))
+                if (ev.Type == "app_session")
                 {
-                    bgSec[ev.Process] = bgSec.GetValueOrDefault(ev.Process) + ev.DurationSec;
-                    if (ev.Checkpoint != true)
-                        bgCount[ev.Process] = bgCount.GetValueOrDefault(ev.Process) + 1;
+                    if (!string.IsNullOrWhiteSpace(ev.Process))
+                    {
+                        bgSec[ev.Process] = bgSec.GetValueOrDefault(ev.Process) + ev.DurationSec;
+                        if (ev.Checkpoint != true)
+                            bgCount[ev.Process] = bgCount.GetValueOrDefault(ev.Process) + 1;
+                    }
+                    continue;
                 }
-                continue;
-            }
 
-            var res = RuleEngine.ResolveFact(ev, cfg);
-            int dur = ev.DurationSec;
+                if (string.IsNullOrWhiteSpace(ev.Process)) continue;
+                var res = RuleEngine.ResolveFact(ev, cfg);
+                int dur = ev.DurationSec;
 
-            if (res.Source == "idle")
-            {
-                idleSec += dur;
-                consecutiveIdleSec += dur;
-                if (consecutiveIdleSec >= 900)
+                bool parsedStart = DateTimeOffset.TryParse(ev.Start, out var startTs);
+                DateTimeOffset clampedStart = startTs;
+                DateTimeOffset clampedEnd = startTs;
+                if (parsedStart)
+                {
+                    var endTs = DateTimeOffset.TryParse(ev.End, out var parsedEnd) && parsedEnd > startTs
+                        ? parsedEnd
+                        : startTs.AddSeconds(dur);
+                    // 按文件所属自然日边界 [00:00, 24:00) 裁剪，兼容早期未跨午夜切分的历史日志
+                    var dayStart = new DateTimeOffset(dt.ToDateTime(TimeOnly.MinValue), startTs.Offset);
+                    var dayEnd = dayStart.AddDays(1);
+                    clampedStart = startTs < dayStart ? dayStart : startTs;
+                    clampedEnd = endTs > dayEnd ? dayEnd : endTs;
+                    if (clampedEnd <= clampedStart) continue;
+                    int spanSec = (int)Math.Round((clampedEnd - clampedStart).TotalSeconds);
+                    if (spanSec < dur) dur = spanSec;
+                    if (dur <= 0) continue;
+                }
+
+                if (res.Source == "idle")
+                {
+                    idleSec += dur;
+                    consecutiveIdleSec += dur;
+                    if (consecutiveIdleSec >= 900)
+                    {
+                        curStreak = 0;
+                        prevAppKey = null; // 连续空闲 >=15 分钟后重新坐回电脑，打断专注块且不计切窗
+                    }
+                    continue;
+                }
+                if (res.Source is "system" or "ignore")
+                    continue;
+
+                consecutiveIdleSec = 0;
+                if (parsedStart)
+                {
+                    // 休眠/关机/重启造成 >=15 分钟的记录空白同样断开专注块与切窗链
+                    if (lastActiveEnd.HasValue && (clampedStart - lastActiveEnd.Value).TotalSeconds >= 900)
+                    {
+                        curStreak = 0;
+                        prevAppKey = null;
+                    }
+                    lastActiveEnd = clampedEnd;
+                }
+
+                var tid = validTagIds.TryGetValue(res.TagId, out var canonicalTid) ? canonicalTid : RuleEngine.UntaggedId;
+                tagSec[tid] = tagSec.GetValueOrDefault(tid) + dur;
+
+                if (parsedStart)
+                {
+                    int startSecOfDay = clampedStart.Hour * 3600 + clampedStart.Minute * 60 + clampedStart.Second;
+
+                    // 按起止秒数精确跨小时分配，确保 hourly / 五时段与 totals 口径一致
+                    int hRem = dur;
+                    int hCur = startSecOfDay;
+                    while (hRem > 0 && hCur < 86400)
+                    {
+                        int hIdx = hCur / 3600;
+                        int hEnd = (hIdx + 1) * 3600;
+                        int chunk = Math.Min(hRem, hEnd - hCur);
+                        if (!hourlySec.TryGetValue(hIdx, out var hMap))
+                        {
+                            hMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                            hourlySec[hIdx] = hMap;
+                        }
+                        hMap[tid] = hMap.GetValueOrDefault(tid) + chunk;
+                        hCur += chunk;
+                        hRem -= chunk;
+                    }
+
+                    // Distribute duration across 5-minute clock slots accurately
+                    int rem = dur;
+                    int cur = startSecOfDay;
+                    while (rem > 0 && cur < 86400)
+                    {
+                        int slotIdx = cur / 300;
+                        int slotEnd = (slotIdx + 1) * 300;
+                        int chunk = Math.Min(rem, slotEnd - cur);
+                        slotSec[slotIdx] ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        slotSec[slotIdx]![tid] = slotSec[slotIdx]!.GetValueOrDefault(tid) + chunk;
+                        cur += chunk;
+                        rem -= chunk;
+                    }
+                }
+
+                var disp = string.IsNullOrWhiteSpace(res.DisplayName) ? ev.Process : res.DisplayName;
+                // 真实切窗：统计全部有效采样中的前台软件切换（排除系统/忽略/空闲，5 秒采样间隔已自然过滤 1-2 秒瞬时误触）
+                if (prevAppKey != null && !string.Equals(prevAppKey, disp, StringComparison.OrdinalIgnoreCase))
+                    switches++;
+                prevAppKey = disp;
+
+                procSec[disp] = procSec.GetValueOrDefault(disp) + dur;
+                if (!string.IsNullOrWhiteSpace(ev.Path) && !procPath.ContainsKey(disp))
+                    procPath[disp] = ev.Path;
+                if (!procTagSec.TryGetValue(disp, out var ptMap))
+                {
+                    ptMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    procTagSec[disp] = ptMap;
+                }
+                ptMap[tid] = ptMap.GetValueOrDefault(tid) + dur;
+                if (res.Source is "browser_ctx" or "parallel_override")
+                    procCoactiveSec[disp] = procCoactiveSec.GetValueOrDefault(disp) + dur;
+
+                var role = tagRoleMap.GetValueOrDefault(tid, "other");
+                if (role == "focus")
+                {
+                    curStreak += dur;
+                    if (curStreak > maxStreak) maxStreak = curStreak;
+                }
+                else if (role == "entertainment")
                 {
                     curStreak = 0;
-                    prevAppKey = null; // 连续空闲 >=15 分钟后重新坐回电脑，打断专注块且不计切窗
-                }
-                continue;
-            }
-            if (res.Source is "system" or "ignore")
-                continue;
-
-            consecutiveIdleSec = 0;
-            bool parsedStart = DateTimeOffset.TryParse(ev.Start, out var startTs);
-            if (parsedStart)
-            {
-                // 休眠/关机/重启造成 >=15 分钟的记录空白同样断开专注块与切窗链
-                if (lastActiveEnd.HasValue && (startTs - lastActiveEnd.Value).TotalSeconds >= 900)
-                {
-                    curStreak = 0;
-                    prevAppKey = null;
-                }
-                lastActiveEnd = DateTimeOffset.TryParse(ev.End, out var endTs) ? endTs : startTs.AddSeconds(dur);
-            }
-
-            var tid = validTagIds.Contains(res.TagId) ? res.TagId : RuleEngine.UntaggedId;
-            tagSec[tid] = tagSec.GetValueOrDefault(tid) + dur;
-
-            if (parsedStart)
-            {
-                int h = startTs.Hour;
-                if (!hourlySec.TryGetValue(h, out var hMap))
-                {
-                    hMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                    hourlySec[h] = hMap;
-                }
-                hMap[tid] = hMap.GetValueOrDefault(tid) + dur;
-
-                // Distribute duration across 5-minute clock slots accurately
-                int startSecOfDay = startTs.Hour * 3600 + startTs.Minute * 60 + startTs.Second;
-                int rem = dur;
-                int cur = startSecOfDay;
-                while (rem > 0 && cur < 86400)
-                {
-                    int slotIdx = cur / 300;
-                    int slotEnd = (slotIdx + 1) * 300;
-                    int chunk = Math.Min(rem, slotEnd - cur);
-                    slotSec[slotIdx] ??= new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                    slotSec[slotIdx]![tid] = slotSec[slotIdx]!.GetValueOrDefault(tid) + chunk;
-                    cur += chunk;
-                    rem -= chunk;
                 }
             }
-
-            var disp = string.IsNullOrWhiteSpace(res.DisplayName) ? ev.Process : res.DisplayName;
-            // 真实切窗：统计全部有效采样中的前台软件切换（排除系统/忽略/空闲，5 秒采样间隔已自然过滤 1-2 秒瞬时误触）
-            if (prevAppKey != null && !string.Equals(prevAppKey, disp, StringComparison.OrdinalIgnoreCase))
-                switches++;
-            prevAppKey = disp;
-
-            procSec[disp] = procSec.GetValueOrDefault(disp) + dur;
-            if (!string.IsNullOrWhiteSpace(ev.Path) && !procPath.ContainsKey(disp))
-                procPath[disp] = ev.Path;
-            if (!procTagSec.TryGetValue(disp, out var ptMap))
+            catch
             {
-                ptMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                procTagSec[disp] = ptMap;
-            }
-            ptMap[tid] = ptMap.GetValueOrDefault(tid) + dur;
-
-            var role = tagRoleMap.GetValueOrDefault(tid, "other");
-            if (role == "focus")
-            {
-                curStreak += dur;
-                if (curStreak > maxStreak) maxStreak = curStreak;
-            }
-            else if (role == "entertainment")
-            {
-                curStreak = 0;
+                // 单条异常记录跳过，不拖垮整日统计
             }
         }
 
@@ -410,8 +455,11 @@ public sealed class ReportEngine
             var m = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (var inner in kv.Value)
             {
-                if (inner.Value >= 30)
-                    m[inner.Key] = Math.Round(inner.Value / 60.0, 1);
+                if (inner.Value > 0)
+                {
+                    double mins = Math.Round(inner.Value / 60.0, 2);
+                    if (mins > 0) m[inner.Key] = mins;
+                }
             }
             if (m.Count > 0)
                 hourlyOut[kv.Key.ToString()] = m;
@@ -422,13 +470,27 @@ public sealed class ReportEngine
             .OrderByDescending(kv => kv.Value)
             .Select(kv =>
             {
-                var mainTag = procTagSec[kv.Key].OrderByDescending(x => x.Value).First().Key;
+                var pt = procTagSec[kv.Key];
+                var mainTag = pt.OrderByDescending(x => x.Value).First().Key;
+                int coSec = procCoactiveSec.GetValueOrDefault(kv.Key);
+                bool isBrowserUnpinned = browserSet.Contains(kv.Key)
+                    && !cfg.ManualRules.ContainsKey(kv.Key.ToLowerInvariant());
+                string attr = (coSec > 0 && (coSec * 2 >= kv.Value || isBrowserUnpinned))
+                    || (isBrowserUnpinned && string.Equals(mainTag, RuleEngine.UntaggedId, StringComparison.OrdinalIgnoreCase))
+                    ? "browser_coactive"
+                    : "direct";
+                var tagMins = pt
+                    .Where(x => x.Value > 0)
+                    .ToDictionary(x => x.Key, x => Math.Round(x.Value / 60.0, 2), StringComparer.OrdinalIgnoreCase);
                 return new ProcStatDto
                 {
                     Name = kv.Key,
                     Minutes = Math.Round(kv.Value / 60.0, 1),
                     TagId = mainTag,
-                    Path = procPath.GetValueOrDefault(kv.Key, "")
+                    Path = procPath.GetValueOrDefault(kv.Key, ""),
+                    TagMinutes = tagMins,
+                    BrowserCoactiveMinutes = Math.Round(coSec / 60.0, 1),
+                    Attribution = attr
                 };
             })
             .ToList();
@@ -581,8 +643,12 @@ public sealed class ReportEngine
         var cfg = _store.Snapshot();
         var fp = Path.Combine(_store.LogsDir, $"activity_{dt:yyyy-MM-dd}.jsonl");
         if (!File.Exists(fp)) return CreateEmptyDay(dt, cfg);
-        var tagRoleMap = cfg.Tags.ToDictionary(t => t.Id, t => t.Role, StringComparer.OrdinalIgnoreCase);
-        var validTagIds = new HashSet<string>(cfg.Tags.Select(t => t.Id), StringComparer.OrdinalIgnoreCase);
+        var tagRoleMap = cfg.Tags
+            .GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Role, StringComparer.OrdinalIgnoreCase);
+        var validTagIds = cfg.Tags
+            .GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
         return AnalyzeDay(dt, fp, cfg, tagRoleMap, validTagIds);
     }
 

@@ -70,8 +70,12 @@ public sealed class MainWindow : Form
         MinimumSize = new Size(820, 560);
         DoubleBuffered = true;
 
-        bool isDark = ConfigStore.ResolveIsDark(_store.Snapshot().Theme);
-        BackColor = isDark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251);
+        var snap = _store.Snapshot();
+        bool isDark = ConfigStore.ResolveIsDark(snap.Theme);
+        bool isEndfield = ConfigStore.NormalizeUiSkin(snap.UiSkin) == "endfield";
+        BackColor = isEndfield
+            ? (isDark ? Color.FromArgb(17, 17, 17) : Color.FromArgb(233, 234, 228))
+            : (isDark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251));
 
         // 留 1px 边距供无边框窗体边缘缩放和圆角裁切更干净
         Padding = new Padding(1);
@@ -186,12 +190,15 @@ public sealed class MainWindow : Form
         {
             string? cmd;
             string? val = null;
+            string? skinVal = null;
             using (var doc = JsonDocument.Parse(e.WebMessageAsJson))
             {
                 var root = doc.RootElement;
                 cmd = root.TryGetProperty("cmd", out var c) ? c.GetString() : null;
                 if (root.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String)
                     val = v.GetString();
+                if (root.TryGetProperty("skin", out var s) && s.ValueKind == JsonValueKind.String)
+                    skinVal = s.GetString();
             }
             if (string.IsNullOrEmpty(cmd)) return;
 
@@ -221,7 +228,13 @@ public sealed class MainWindow : Form
                         break;
                     case "theme":
                         bool dark = val != "light";
-                        BackColor = dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251);
+                        string skin = skinVal != null
+                            ? ConfigStore.NormalizeUiSkin(skinVal)
+                            : ConfigStore.NormalizeUiSkin(_store.Snapshot().UiSkin);
+                        bool isEndfield = skin == "endfield";
+                        BackColor = isEndfield
+                            ? (dark ? Color.FromArgb(17, 17, 17) : Color.FromArgb(233, 234, 228))
+                            : (dark ? Color.FromArgb(20, 21, 25) : Color.FromArgb(246, 248, 251));
                         _webView.DefaultBackgroundColor = BackColor;
                         ApplyDwmChrome(dark);
                         break;
@@ -406,7 +419,9 @@ public sealed class MainWindow : Form
     {
         if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
         {
-            var pt = PointToClient(new Point((int)m.LParam & 0xFFFF, ((int)m.LParam >> 16) & 0xFFFF));
+            int x = unchecked((short)((long)m.LParam));
+            int y = unchecked((short)((long)m.LParam >> 16));
+            var pt = PointToClient(new Point(x, y));
             bool left = pt.X <= ResizeBorder;
             bool right = pt.X >= ClientSize.Width - ResizeBorder;
             bool top = pt.Y <= ResizeBorder;

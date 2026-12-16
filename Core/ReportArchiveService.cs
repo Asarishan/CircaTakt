@@ -90,6 +90,12 @@ public sealed class ReportArchiveService
 
     // ==================== 预聚合 AI 节律简报 ====================
 
+    private static Dictionary<string, TagDef> SafeTagMap(AppConfig cfg) =>
+        (cfg.Tags ?? new())
+            .Where(t => !string.IsNullOrWhiteSpace(t.Id))
+            .GroupBy(t => t.Id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
     private static (List<DayReportDto> StatDays, bool IsPartialDay, bool StatsIncludeToday, bool TodayExcludedFromStats, double TodayLiveMin)
         SelectStatDays(DashboardReportDto rep, string range, bool excludeIncompleteToday)
     {
@@ -98,7 +104,7 @@ public sealed class ReportArchiveService
         var todayDto = rep.Days.FirstOrDefault(d => d.Day == todayStr);
         double todayLiveMin = todayDto != null ? Math.Round(todayDto.Totals.Values.Sum(), 1) : 0;
         bool hasTodayWithData = todayDto != null && todayLiveMin > 0;
-        bool canExcludeToday = !isTodayOnly && excludeIncompleteToday && rep.Days.Count > 1 && hasTodayWithData;
+        bool canExcludeToday = !isTodayOnly && excludeIncompleteToday && hasTodayWithData;
 
         var statDays = rep.Days.Where(d =>
         {
@@ -109,15 +115,17 @@ public sealed class ReportArchiveService
         }).ToList();
 
         bool fellBackToToday = false;
-        if (statDays.Count == 0)
+        if (statDays.Count == 0 && hasTodayWithData)
         {
-            statDays = rep.Days.Where(d => d.Totals.Values.Sum() > 0).ToList();
-            fellBackToToday = statDays.Any(d => d.Day == todayStr);
+            statDays = new List<DayReportDto> { todayDto! };
+            fellBackToToday = true;
         }
 
         bool statsIncludeToday = statDays.Any(d => d.Day == todayStr);
+        // 只要统计集合只包含未过完的今天（无论是 today 视图，还是多日视图里仅有今天有数据），均明确标记 isPartialDay=true
+        bool isPartialDay = isTodayOnly || (statDays.Count > 0 && statDays.All(d => d.Day == todayStr));
         bool todayExcludedFromStats = canExcludeToday && !fellBackToToday && !statsIncludeToday;
-        return (statDays, isTodayOnly, statsIncludeToday, todayExcludedFromStats, todayLiveMin);
+        return (statDays, isPartialDay, statsIncludeToday, todayExcludedFromStats, todayLiveMin);
     }
 
     private static List<BriefAppDto> AggregateTopApps(
@@ -127,54 +135,117 @@ public sealed class ReportArchiveService
         string? filterTagId = null)
     {
         var browserSet = new HashSet<string>(cfg.BrowserProcesses ?? new(), StringComparer.OrdinalIgnoreCase);
-        var procAgg = new Dictionary<string, (double Min, string? TagId, string Attribution)>(StringComparer.OrdinalIgnoreCase);
+        bool filterBrowserCoactive = !string.IsNullOrWhiteSpace(filterTagId)
+            && (string.Equals(filterTagId, "browser_coactive", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(filterTagId, "__browser__", StringComparison.OrdinalIgnoreCase));
+
+        var totalMin = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var coactiveMin = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var perTagMin = new Dictionary<string, Dictionary<string, double>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var d in statDays)
         {
             foreach (var p in d.TopProcs)
             {
-                bool isBrowserCtx = (string.IsNullOrEmpty(p.TagId) || string.Equals(p.TagId, "untagged", StringComparison.OrdinalIgnoreCase))
-                    && browserSet.Contains(p.Name);
+                bool isCoactiveEntry = string.Equals(p.Attribution, "browser_coactive", StringComparison.OrdinalIgnoreCase)
+                    || p.BrowserCoactiveMinutes > 0
+                    || ((string.IsNullOrEmpty(p.TagId) || string.Equals(p.TagId, "untagged", StringComparison.OrdinalIgnoreCase))
+                        && browserSet.Contains(p.Name));
 
-                string? resolvedTag = isBrowserCtx ? null : (string.IsNullOrEmpty(p.TagId) ? "untagged" : p.TagId);
-                string attribution = isBrowserCtx ? "browser_coactive" : "direct";
+                if (filterBrowserCoactive)
+                {
+                    if (!isCoactiveEntry) continue;
+                    double cm = p.BrowserCoactiveMinutes > 0 ? p.BrowserCoactiveMinutes : p.Minutes;
+                    if (cm <= 0) continue;
+                    totalMin[p.Name] = totalMin.GetValueOrDefault(p.Name) + cm;
+                    coactiveMin[p.Name] = coactiveMin.GetValueOrDefault(p.Name) + cm;
+                    continue;
+                }
 
                 if (!string.IsNullOrWhiteSpace(filterTagId))
                 {
-                    if (string.Equals(filterTagId, "browser_coactive", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(filterTagId, "__browser__", StringComparison.OrdinalIgnoreCase))
+                    double matched = 0;
+                    if (p.TagMinutes != null && p.TagMinutes.Count > 0)
                     {
-                        if (!isBrowserCtx) continue;
+                        foreach (var kv in p.TagMinutes)
+                        {
+                            if (string.Equals(kv.Key, filterTagId, StringComparison.OrdinalIgnoreCase))
+                                matched += kv.Value;
+                        }
                     }
-                    else
+                    else if (string.Equals(p.TagId, filterTagId, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (isBrowserCtx || !string.Equals(resolvedTag, filterTagId, StringComparison.OrdinalIgnoreCase))
-                            continue;
+                        matched = p.Minutes;
                     }
+                    if (matched <= 0) continue;
+                    totalMin[p.Name] = totalMin.GetValueOrDefault(p.Name) + matched;
+                    if (!perTagMin.TryGetValue(p.Name, out var fMap))
+                    {
+                        fMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                        perTagMin[p.Name] = fMap;
+                    }
+                    fMap[filterTagId] = fMap.GetValueOrDefault(filterTagId) + matched;
+                    continue;
                 }
 
-                if (procAgg.TryGetValue(p.Name, out var cur))
-                    procAgg[p.Name] = (cur.Min + p.Minutes, cur.TagId, cur.Attribution);
+                totalMin[p.Name] = totalMin.GetValueOrDefault(p.Name) + p.Minutes;
+                if (p.BrowserCoactiveMinutes > 0)
+                    coactiveMin[p.Name] = coactiveMin.GetValueOrDefault(p.Name) + p.BrowserCoactiveMinutes;
+                else if (isCoactiveEntry)
+                    coactiveMin[p.Name] = coactiveMin.GetValueOrDefault(p.Name) + p.Minutes;
+
+                if (!perTagMin.TryGetValue(p.Name, out var tMap))
+                {
+                    tMap = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                    perTagMin[p.Name] = tMap;
+                }
+                if (p.TagMinutes != null && p.TagMinutes.Count > 0)
+                {
+                    foreach (var kv in p.TagMinutes)
+                        tMap[kv.Key] = tMap.GetValueOrDefault(kv.Key) + kv.Value;
+                }
                 else
-                    procAgg[p.Name] = (p.Minutes, resolvedTag, attribution);
+                {
+                    var tid = string.IsNullOrEmpty(p.TagId) ? "untagged" : p.TagId;
+                    tMap[tid] = tMap.GetValueOrDefault(tid) + p.Minutes;
+                }
             }
         }
 
-        return procAgg
-            .OrderByDescending(kv => kv.Value.Min)
+        return totalMin
+            .Where(kv => kv.Value > 0)
+            .OrderByDescending(kv => kv.Value)
             .Select(kv =>
             {
-                bool isBrowserCtx = kv.Value.Attribution == "browser_coactive";
-                string tagName = isBrowserCtx
-                    ? "浏览器·按同屏归属"
-                    : (kv.Value.TagId != null && tagMap.TryGetValue(kv.Value.TagId, out var td) ? td.Name : "未分类");
+                double tot = kv.Value;
+                double co = coactiveMin.GetValueOrDefault(kv.Key);
+                bool asCoactive = filterBrowserCoactive
+                    || (string.IsNullOrWhiteSpace(filterTagId) && co > 0 && co * 2 >= tot);
+                if (asCoactive)
+                {
+                    return new BriefAppDto
+                    {
+                        Name = kv.Key,
+                        Minutes = Math.Round(tot, 1),
+                        TagId = null,
+                        TagName = "浏览器·按同屏归属",
+                        Attribution = "browser_coactive"
+                    };
+                }
+
+                string mainTag = !string.IsNullOrWhiteSpace(filterTagId)
+                    ? (tagMap.TryGetValue(filterTagId, out var ftd) ? ftd.Id : filterTagId)
+                    : (perTagMin.TryGetValue(kv.Key, out var tm) && tm.Count > 0
+                        ? tm.OrderByDescending(x => x.Value).First().Key
+                        : "untagged");
+                string tagName = tagMap.TryGetValue(mainTag, out var td) ? td.Name : "未分类";
                 return new BriefAppDto
                 {
                     Name = kv.Key,
-                    Minutes = Math.Round(kv.Value.Min, 1),
-                    TagId = kv.Value.TagId,
+                    Minutes = Math.Round(tot, 1),
+                    TagId = td?.Id ?? mainTag,
                     TagName = tagName,
-                    Attribution = kv.Value.Attribution
+                    Attribution = "direct"
                 };
             })
             .ToList();
@@ -184,7 +255,7 @@ public sealed class ReportArchiveService
     {
         var cfg = _store.Snapshot();
         var rep = _engine.BuildReport(range);
-        var tagMap = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var tagMap = SafeTagMap(cfg);
 
         var (statDays, isPartialDay, statsIncludeToday, todayExcludedFromStats, todayLiveMin) =
             SelectStatDays(rep, range, excludeIncompleteToday);
@@ -243,7 +314,7 @@ public sealed class ReportArchiveService
         var cfg = _store.Snapshot();
         var rep = _engine.BuildReport(range);
         var todayStr = DateOnly.FromDateTime(DateTime.Now).ToString("yyyy-MM-dd");
-        var tagMap = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var tagMap = SafeTagMap(cfg);
 
         var (statDays, isPartialDay, statsIncludeToday, todayExcludedFromStats, todayLiveMin) =
             SelectStatDays(rep, range, excludeIncompleteToday);
@@ -253,9 +324,9 @@ public sealed class ReportArchiveService
         double statTotalMin = Math.Round(statDays.Sum(d => d.Totals.Values.Sum()), 1);
         double dailyAvgMin = Math.Round(statTotalMin / denomDays, 1);
 
-        // 计算上一对比周期的日均（环比）；今日进行中不与完整昨天算环比，避免半天掉幅误导判断
+        // 计算上一对比周期的日均（环比）；今日进行中或本周期无数据时不算环比，避免半天掉幅或 -100% 误导
         double prevAvgMin = ComputePreviousPeriodDailyAvg(range, statDays);
-        double? deltaPct = (!isPartialDay && prevAvgMin >= 10)
+        double? deltaPct = (!isPartialDay && statDays.Count > 0 && statTotalMin > 0 && prevAvgMin >= 10)
             ? Math.Round(((dailyAvgMin - prevAvgMin) / prevAvgMin) * 100.0, 1)
             : null;
 
@@ -405,7 +476,8 @@ public sealed class ReportArchiveService
         var goalsSummary = EvaluateGoalsGap(goals, categories, denomDays, lateNightMin);
 
         string pStart = rep.Days.Count > 0 ? rep.Days[0].Day : todayStr;
-        string pEnd = rep.Days.Count > 0 ? rep.Days[^1].Day : todayStr;
+        string rawEnd = rep.Days.Count > 0 ? rep.Days[^1].Day : todayStr;
+        string pEnd = string.CompareOrdinal(rawEnd, todayStr) > 0 ? todayStr : rawEnd;
         string cleanTitle = BuildFriendlyTitle(range, pStart, pEnd);
 
         var dto = new AiBriefDto
@@ -566,7 +638,7 @@ public sealed class ReportArchiveService
             sb.AppendLine($"- {p.Label}：{FmtShort(p.Minutes)}（最常：{p.DominantTag}）");
         sb.AppendLine();
 
-        if (b.TopApps.Count > 0)
+        if (b.TopApps.Count > 0 || b.BgSessions.Count > 0)
         {
             sb.AppendLine($"## {sec++}. 常用软件与伴随会话");
             foreach (var a in b.TopApps.Take(5))
@@ -613,7 +685,7 @@ public sealed class ReportArchiveService
         var now = DateTime.Now;
         var todayStr = DateOnly.FromDateTime(now).ToString("yyyy-MM-dd");
         var cfg = _store.Snapshot();
-        var tagMap = cfg.Tags.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var tagMap = SafeTagMap(cfg);
 
         var todayRep = _engine.BuildSingleDay(todayStr);
         double todayTotalMin = todayRep != null ? Math.Round(todayRep.Totals.Values.Sum(), 1) : 0;
@@ -841,7 +913,9 @@ public sealed class ReportArchiveService
     {
         var cfgSnap = _store.Snapshot();
         var validTagsById = cfgSnap.Tags.ToDictionary(t => t.Id, t => t.Id, StringComparer.OrdinalIgnoreCase);
-        var validTagsByName = cfgSnap.Tags.ToDictionary(t => t.Name, t => t.Id, StringComparer.OrdinalIgnoreCase);
+        var validTagsByName = cfgSnap.Tags
+            .GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
 
         bool replaceExisting = body.TryGetProperty("replace_existing", out var repEl)
             && repEl.ValueKind == JsonValueKind.True;
@@ -1245,6 +1319,8 @@ public sealed class ReportArchiveService
     {
         var htmlPath = GetReportFilePath(id, "print.html");
         if (htmlPath == null) return null;
+        var dir = Path.GetDirectoryName(htmlPath);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return null;
         if (File.Exists(htmlPath)) return htmlPath;
 
         var metaPath = GetReportFilePath(id, "meta.json");
