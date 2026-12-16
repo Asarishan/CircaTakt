@@ -9,7 +9,7 @@
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
     <AssemblyName>CircaTakt</AssemblyName>
     <RootNamespace>CircaTakt</RootNamespace>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <ApplicationIcon>Assets\CircaTakt.ico</ApplicationIcon>
     <Description>CircaTakt - Local, zero-window-title personal time rhythm tracker and MCP server for Windows</Description>
   </PropertyGroup>
@@ -20,5 +20,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="UI\WebAssets\index.html" LogicalName="CircaTakt.UI.WebAssets.index.html" />
+    <EmbeddedResource Include="UI\WebAssets\endfield-hud.css" LogicalName="CircaTakt.UI.WebAssets.endfield-hud.css" />
+    <EmbeddedResource Include="UI\WebAssets\endfield-hud.js" LogicalName="CircaTakt.UI.WebAssets.endfield-hud.js" />
   </ItemGroup>
 </Project>

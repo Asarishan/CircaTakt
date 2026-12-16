@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self';" />
 <title>CircaTakt</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='8' y='8' width='240' height='240' rx='56' fill='%2316181E'/%3E%3Cpath d='M60 118 Q52 74 62 46 Q92 50 112 78Z' fill='%23323745'/%3E%3Cpath d='M196 118 Q204 74 194 46 Q164 50 144 78Z' fill='%23323745'/%3E%3Ccircle cx='128' cy='138' r='74' fill='%2314151A'/%3E%3Cg fill='none' stroke-width='16' stroke-linecap='round'%3E%3Cpath d='M54.55 128.98 A74 74 0 0 1 118.98 64.55' stroke='%230A84FF'/%3E%3Cpath d='M137.02 64.55 A74 74 0 0 1 201.45 128.98' stroke='%23F25C54'/%3E%3Cpath d='M201.45 147.02 A74 74 0 0 1 137.02 211.45' stroke='%2330D158'/%3E%3Cpath d='M118.98 211.45 A74 74 0 0 1 54.55 147.02' stroke='%23FF9F0A'/%3E%3C/g%3E%3Cpath d='M128 96 C128 128.5 137.5 138 170 138 C137.5 138 128 147.5 128 180 C128 147.5 118.5 138 86 138 C118.5 138 128 128.5 128 96Z' fill='%23F4F8FF'/%3E%3C/svg%3E" />
 <style>
@@ -15,8 +16,8 @@
     --hairline: rgba(255, 255, 255, 0.07);
     --hairline-strong: rgba(255, 255, 255, 0.13);
     --text: #F5F6FA;
-    --text-2: #9699A6;
-    --text-3: #636775;
+    --text-2: #A0A4B3;
+    --text-3: #848A9D;
     --accent: #0A84FF;
     --accent-fg: #FFFFFF;
     --nav-active-bg: rgba(10, 132, 255, 0.13);
@@ -38,6 +39,9 @@
     --dial-pivot-lo: #23252C;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
     --font: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --ease-snap: cubic-bezier(0.20, 0.90, 0.10, 1.00);
+    --ease-standard: cubic-bezier(0.20, 0.80, 0.20, 1.00);
+    --ease-list-slide: cubic-bezier(0.20, 0.75, 0.30, 1.00);
   }
 
   :root[data-theme="light"] {
@@ -49,8 +53,8 @@
     --hairline: rgba(15, 23, 42, 0.065);
     --hairline-strong: rgba(15, 23, 42, 0.12);
     --text: #1B2230;
-    --text-2: #647084;
-    --text-3: #9BA5B7;
+    --text-2: #596579;
+    --text-3: #6B778C;
     --accent: #007AFF;
     --accent-fg: #FFFFFF;
     --nav-active-bg: #F0F6FF;
@@ -85,17 +89,33 @@
   .num { font-variant-numeric: tabular-nums; }
 
   /* Shell */
-  .shell { display: flex; width: 100%; height: 100vh; }
-
-  /* Left Sidebar (Collapsible 204px <-> 64px Icon Rail, Monty Hayton / Adam Sokolowski Style) */
-  .sidebar {
-    width: 204px; flex-shrink: 0;
-    background: var(--sidebar);
-    display: flex; flex-direction: column;
-    border-right: 1px solid var(--hairline);
+  .shell {
+    --sidebar-w: 204px;
     position: relative;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .shell.side-collapsed { --sidebar-w: 64px; }
+
+  /* Left Sidebar (Collapsible 204px <-> 64px Frosted Translucent Overlay Rail) */
+  .sidebar {
+    position: absolute;
+    top: 0; left: 0; bottom: 0;
+    width: var(--sidebar-w);
+    background: rgba(22, 24, 31, 0.52);
+    backdrop-filter: blur(13px) saturate(145%);
+    -webkit-backdrop-filter: blur(13px) saturate(145%);
+    display: flex; flex-direction: column;
+    border-right: 1px solid rgba(255, 255, 255, 0.085);
+    box-shadow: 1px 0 24px rgba(0, 0, 0, 0.20);
     z-index: 30;
-    transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
+  }
+  :root[data-theme="light"] .sidebar {
+    background: rgba(255, 255, 255, 0.60);
+    border-right: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: 1px 0 20px rgba(15, 23, 42, 0.05);
   }
   .sidebar.collapsed { width: 64px; }
 
@@ -153,15 +173,17 @@
     display: flex; align-items: center; gap: 10px;
     font-size: 13.5px; font-weight: 500; cursor: pointer; text-align: left;
     position: relative;
-    transition: background 0.16s ease, color 0.16s ease, padding 0.24s ease;
+    transition: background 0.16s ease, color 0.16s ease, padding 0.24s ease, transform 0.14s cubic-bezier(0.2, 0, 0, 1);
   }
+  .nav-item:active { transform: scale(0.98); }
   .sidebar.collapsed .nav-item {
     width: 40px; height: 40px; margin: 0 auto; padding: 0;
     justify-content: center; gap: 0;
   }
-  .nav-item:hover { background: var(--surface-2); color: var(--text); }
+  .nav-item:hover { background: rgba(255, 255, 255, 0.075); color: var(--text); }
+  :root[data-theme="light"] .nav-item:hover { background: rgba(15, 23, 42, 0.055); }
   .nav-item.active { background: var(--nav-active-bg); color: var(--text); font-weight: 600; }
-  :root[data-theme="light"] .nav-item.active { color: var(--accent); }
+  :root[data-theme="light"] .nav-item.active { background: rgba(0, 122, 255, 0.11); color: var(--accent); }
   .nav-item svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; flex-shrink: 0; }
   .nav-item.active svg { stroke: var(--accent); }
   .nav-label {
@@ -233,11 +255,17 @@
   .rec-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--success); flex-shrink: 0; }
   .rec-dot.paused { background: var(--text-3); }
 
-  /* Right Column */
+  /* Full-Bleed Main Column (extends beneath frosted sidebar so Today dial & ambient particles never hard-clip) */
   .main-col {
-    flex: 1; min-width: 0; display: flex; flex-direction: column;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
     background: var(--bg);
-    position: relative;
+    z-index: 1;
     overflow: hidden;
   }
 
@@ -275,8 +303,10 @@
   /* Frameless Top Bar */
   .topbar {
     height: 44px; flex-shrink: 0;
+    padding-left: var(--sidebar-w);
     display: flex; align-items: center; justify-content: flex-end;
-    position: relative; z-index: 5;
+    position: relative; z-index: 15;
+    transition: padding-left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .topbar-drag { flex: 1; height: 100%; }
   .win-controls { display: flex; height: 100%; }
@@ -288,18 +318,21 @@
   .win-btn.close:hover { background: var(--danger); color: #fff; }
   .win-btn svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 1.3; fill: none; }
 
-  /* Scroll Canvas */
+  /* Scroll Canvas (full-bleed left padding lets Today expanded dial glide behind frosted sidebar) */
   .scroll-area {
     flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
-    padding: 4px 36px 48px;
+    padding: 4px 36px 48px calc(var(--sidebar-w) + 36px);
     position: relative; z-index: 2;
+    transition: padding-left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .scroll-area::-webkit-scrollbar { width: 7px; height: 7px; }
   .scroll-area::-webkit-scrollbar-track { background: transparent; }
   .scroll-area::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 99px; }
 
-  .page { max-width: 820px; margin: 0 auto; display: none; }
+  .page { max-width: 820px; margin: 0 auto; display: none; transition: max-width 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
   .page.active { display: block; }
+  #page-reports.reader-wide { max-width: min(1180px, 100%); }
+  #page-reports.reader-wide #btn-rp-copy-latest { display: none; }
 
   /* Spatial View Transitions (Fast-start, damped slow-settle) */
   .view-out-up    { animation: tgOutUp    125ms cubic-bezier(0.32, 0, 0.67, 0) forwards; pointer-events: none; }
@@ -323,6 +356,7 @@
   .page-bar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 12px; margin-bottom: 20px;
+    position: relative; z-index: 12;
   }
   .page-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
 
@@ -340,19 +374,19 @@
   }
   .main-col.ambient-on .card:not(.today-stage-card),
   .main-col.ambient-on .set-card {
-    background: rgba(24, 28, 38, 0.36);
-    backdrop-filter: blur(5px) saturate(135%);
-    -webkit-backdrop-filter: blur(5px) saturate(135%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(24, 28, 38, 0.52);
+    backdrop-filter: blur(10px) saturate(135%);
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.13);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.24);
   }
   :root[data-theme="light"] .main-col.ambient-on .card:not(.today-stage-card),
   :root[data-theme="light"] .main-col.ambient-on .set-card {
-    background: rgba(255, 255, 255, 0.48);
-    backdrop-filter: blur(6px) saturate(135%);
-    -webkit-backdrop-filter: blur(6px) saturate(135%);
-    border: 1px solid rgba(255, 255, 255, 0.80);
-    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 8px 24px rgba(15, 23, 42, 0.06);
+    background: rgba(255, 255, 255, 0.74);
+    backdrop-filter: blur(10px) saturate(135%);
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 8px 24px rgba(15, 23, 42, 0.06);
   }
   .card-head {
     display: flex; align-items: center; justify-content: space-between;
@@ -369,32 +403,40 @@
   .hero-label { font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
   .hero-value { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
 
-  /* Segmented Control (Apple Style) */
+  /* Segmented Control (Apple HIG Style, unified 32px height rhythm) */
   .seg {
-    display: inline-flex; background: var(--surface-2);
+    display: inline-flex; align-items: center;
+    height: 32px; background: var(--surface-2);
+    border: 1px solid rgba(255, 255, 255, 0.06);
     border-radius: 10px; padding: 3px; gap: 2px;
   }
+  :root[data-theme="light"] .seg { border-color: rgba(15, 23, 42, 0.07); }
   .seg button {
     border: none; background: transparent; color: var(--text-2);
-    padding: 5px 12px; border-radius: 8px;
+    height: 24px; padding: 0 11px; border-radius: 7px;
     font-size: 12px; font-weight: 500; cursor: pointer;
-    transition: background 0.16s ease, color 0.16s ease;
+    display: inline-flex; align-items: center; justify-content: center;
+    white-space: nowrap;
+    transition: background 0.16s ease, color 0.16s ease, transform 0.14s cubic-bezier(0.2, 0, 0, 1);
   }
   .seg button:hover { color: var(--text); }
+  .seg button:active { transform: scale(0.97); }
   .seg button.active { background: var(--surface-hover); color: var(--text); font-weight: 600; }
-  :root[data-theme="light"] .seg button.active { background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  :root[data-theme="light"] .seg button.active { background: #FFFFFF; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10); }
 
-  /* Custom Rounded Frosted Week Filter ("查看更多") */
+  /* Custom Rounded Frosted Week / Date Filter (Unified 32px height + 10px radius with .seg & .btn) */
   .week-filter-wrap { position: relative; display: inline-flex; }
   .week-filter-btn {
     display: inline-flex; align-items: center; gap: 6px;
+    height: 32px; padding: 0 12px;
     background: rgba(39, 41, 50, 0.74); color: var(--text-2);
-    border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 999px;
-    padding: 6px 13px; font-size: 12px; font-weight: 500;
+    border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 10px;
+    font-size: 12px; font-weight: 500;
     cursor: pointer; font-family: inherit;
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.14s cubic-bezier(0.2, 0, 0, 1);
   }
+  .week-filter-btn:active { transform: scale(0.98); }
   .week-filter-btn:hover { background: var(--surface-hover); color: var(--text); border-color: rgba(255, 255, 255, 0.16); }
   .week-filter-btn.has-week {
     background: var(--nav-active-bg); color: var(--text); font-weight: 600;
@@ -439,33 +481,115 @@
   .week-filter-item.active { background: var(--nav-active-bg); color: var(--accent); font-weight: 600; }
   @keyframes popDrop { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
-  /* Controls */
+  /* Controls & Reusable Frosted Glass Select */
   select, input[type="text"], input[type="number"] {
     background: var(--surface-2); color: var(--text);
-    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px;
-    padding: 6px 10px; font-size: 12.5px; font-family: inherit; outline: none;
+    border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 10px;
+    height: 32px; padding: 0 10px; font-size: 12.5px; font-family: inherit; outline: none;
+    transition: background 0.15s ease, border-color 0.15s ease;
   }
   :root[data-theme="light"] select, :root[data-theme="light"] input[type="text"], :root[data-theme="light"] input[type="number"] {
-    border-color: rgba(15, 23, 42, 0.08);
+    border-color: rgba(15, 23, 42, 0.09);
   }
   select:hover, input:hover { background: var(--surface-hover); }
   select:focus, input:focus { border-color: var(--accent); }
 
+  .tg-select-btn {
+    display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+    height: 32px; padding: 0 10px 0 11px;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px;
+    font-size: 12.5px; font-weight: 500; font-family: inherit; cursor: pointer;
+    min-width: 146px; max-width: 100%;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.14s cubic-bezier(0.2, 0, 0, 1);
+  }
+  :root[data-theme="light"] .tg-select-btn { border-color: rgba(15, 23, 42, 0.09); }
+  .tg-select-btn:hover { background: var(--surface-hover); border-color: rgba(255, 255, 255, 0.15); }
+  :root[data-theme="light"] .tg-select-btn:hover { border-color: rgba(15, 23, 42, 0.16); }
+  .tg-select-btn:active { transform: scale(0.985); }
+  .tg-select-btn[aria-expanded="true"] { border-color: var(--accent); background: var(--surface-hover); }
+  .tg-select-btn.is-untagged { color: var(--text-2); }
+  .tg-select-val {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px;
+  }
+  .tg-select-chev { width: 12px; height: 12px; stroke: var(--text-2); fill: none; stroke-width: 2; flex-shrink: 0; transition: transform 0.18s ease; }
+  .tg-select-btn[aria-expanded="true"] .tg-select-chev { transform: rotate(180deg); stroke: var(--accent); }
+
+  .tg-select-pop {
+    position: fixed; z-index: 320;
+    min-width: 168px; max-height: 280px; overflow-y: auto;
+    padding: 5px;
+    background: rgba(26, 29, 38, 0.90);
+    backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 13px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
+    display: none; flex-direction: column; gap: 2px;
+    animation: popDrop 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  :root[data-theme="light"] .tg-select-pop {
+    background: rgba(255, 255, 255, 0.94);
+    border: 1px solid rgba(15, 23, 42, 0.10);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+  }
+  .tg-select-pop.open { display: flex; }
+  .tg-select-pop::-webkit-scrollbar { width: 5px; }
+  .tg-select-pop::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 99px; }
+  .tg-select-opt {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    width: 100%; border: none; background: transparent; color: var(--text);
+    padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-family: inherit;
+    cursor: pointer; text-align: left;
+    transition: background 0.13s ease, color 0.13s ease;
+  }
+  .tg-select-opt:hover { background: var(--surface-hover); }
+  .tg-select-opt.active { background: var(--nav-active-bg); color: var(--accent); font-weight: 600; }
+  .tg-select-opt.muted { color: var(--text-2); }
+  .tg-select-opt-l {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px;
+  }
+  .tg-select-check { font-size: 11px; color: var(--accent); flex-shrink: 0; }
+  .tg-select-div { height: 1px; background: var(--hairline); margin: 3px 6px; }
+
   .btn {
     background: var(--surface-2); color: var(--text);
-    border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 10px;
-    padding: 6px 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
-    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 10px;
+    height: 32px; padding: 0 12px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: background 140ms var(--ease-standard), color 140ms var(--ease-standard), border-color 140ms var(--ease-standard), opacity 140ms var(--ease-standard), transform 90ms var(--ease-snap);
   }
-  :root[data-theme="light"] .btn { border-color: rgba(15, 23, 42, 0.07); }
+  :root[data-theme="light"] .btn { border-color: rgba(15, 23, 42, 0.08); }
   .btn:hover { background: var(--surface-hover); }
-  .btn-accent { background: var(--accent); color: var(--accent-fg); }
-  .btn-accent:hover { opacity: 0.9; background: var(--accent); }
+  .btn:active:not(:disabled) { transform: scale(0.985); }
+  .btn-accent { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .btn-accent:hover { opacity: 0.92; background: var(--accent); }
   .btn-text {
     background: transparent; color: var(--accent); border: none;
     padding: 4px 6px; font-size: 12px; font-weight: 500; cursor: pointer; border-radius: 6px;
+    transition: background 0.14s ease, transform 0.14s cubic-bezier(0.2, 0, 0, 1);
   }
   .btn-text:hover { background: var(--surface-2); }
+  .btn-text:active { transform: scale(0.97); }
+
+  /* Accessible Keyboard Focus Rings (Invisible on mouse click, crisp on Tab) */
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .switch:has(input:focus-visible) .switch-track {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+    .switch:active .switch-track { transform: none !important; }
+    .switch:active .switch-track::after { width: 18px !important; }
+    .switch:active input:checked + .switch-track::after { transform: translateX(16px) !important; }
+  }
 
   /* Proportional Ribbon + Category Breakdown inside Hero Card */
   .ribbon {
@@ -512,10 +636,12 @@
   }
   .heat-swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
-  /* Scenic Compact Today Stage: Frameless Studio Canvas + 70/30 <-> 30/70 Split Choreography */
-  .card.today-stage-card {
+  /* Scenic Compact Today Stage: Frameless Borderless Studio Canvas (no card box, unclipped dial behind frosted sidebar) */
+  .card.today-stage-card,
+  :root[data-theme="light"] .card.today-stage-card {
     background: transparent;
     box-shadow: none;
+    border: none;
     border-radius: 0;
     padding: 0;
     height: calc(100vh - 118px);
@@ -525,13 +651,13 @@
     display: flex;
     flex-direction: column;
     position: relative;
-    overflow: hidden;
+    overflow: visible;
   }
   .card.today-stage-card .hero-row {
     margin-bottom: 0;
     padding: 4px 2px 14px;
     position: relative;
-    z-index: 5;
+    z-index: 12;
     flex-shrink: 0;
   }
   .clock-hud-right {
@@ -558,7 +684,7 @@
   }
   .clock-hud-dot { color: var(--text-3); margin: 0 1px; }
 
-  /* 68/32 <-> 40/60 Split Container (Left 40% macro pointer hero tangent to divider + Right 60% unclipped frosted glass) */
+  /* 68/32 <-> 40/60 Split Container (Left macro pointer dial bleeds smoothly under frosted sidebar + Right frosted glass dock) */
   .today-split {
     flex: 1;
     min-height: 0;
@@ -566,16 +692,17 @@
     width: 100%;
     position: relative;
     z-index: 3;
-    overflow: hidden;
+    overflow: visible;
   }
   .split-left {
     flex: 0 0 68%;
     min-width: 0;
     height: 100%;
     position: relative;
+    z-index: 2;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: visible;
     transition: flex-basis 0.62s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .split-right {
@@ -584,6 +711,7 @@
     height: calc(100% - 6px);
     margin: 2px 2px 4px 12px;
     position: relative;
+    z-index: 8;
     border-radius: 16px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: rgba(24, 28, 38, 0.36);
@@ -875,7 +1003,7 @@
 
   .card.today-stage-card .cat-summary {
     position: relative;
-    z-index: 4;
+    z-index: 10;
     padding: 10px 2px 6px;
     justify-content: flex-start;
     gap: 10px 26px;
@@ -976,17 +1104,6 @@
   .ring-svg { width: 100%; max-width: 232px; height: auto; display: block; overflow: visible; }
   .ring-seg { cursor: pointer; transition: opacity 0.16s, filter 0.16s; }
   .ring-seg:hover { opacity: 1 !important; filter: brightness(1.14); }
-  .ring-foot {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-    padding-top: 10px;
-    border-top: 1px solid var(--hairline);
-    font-size: 11.5px;
-    color: var(--text-2);
-  }
-  .ring-foot-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .ring-foot-val { font-size: 13px; font-weight: 600; color: var(--text); }
 
   /* Inline App Sparkline (Vizydrop Visual Table Style) */
   .app-spark {
@@ -1114,7 +1231,7 @@
   }
   .dock-app-name {
     font-size: 13.5px; font-weight: 500; color: var(--text);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px;
   }
   .dock-cat-badge {
     display: inline-flex; align-items: center; gap: 5px;
@@ -1187,7 +1304,7 @@
     display: flex; align-items: baseline; justify-content: space-between;
     gap: 12px; margin-bottom: 6px;
   }
-  .app-name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px; }
   .app-tag-inline { font-size: 12px; color: var(--text-2); margin-left: 8px; font-weight: 400; }
   .app-dur { font-size: 13px; color: var(--text-2); flex-shrink: 0; }
   .bar-track { height: 5px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
@@ -1204,9 +1321,9 @@
   }
   .proc-item:last-child { border-bottom: none; }
   .proc-meta { min-width: 0; flex: 1; }
-  .proc-path { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+  .proc-path { font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px; margin-top: 2px; }
   .proc-right { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
-  .cat-select { min-width: 150px; }
+  .cat-select { min-width: 162px; }
   .cat-select.is-untagged { color: var(--text-2); }
 
   /* Settings Groups (Apple macOS Settings List) */
@@ -1257,21 +1374,27 @@
     border-color: rgba(15, 23, 42, 0.08);
   }
 
-  /* Apple Switch */
+  /* Tactile Spring Switch (Endfield-calibrated snap/standard curves) */
   .switch { position: relative; width: 38px; height: 22px; flex-shrink: 0; cursor: pointer; display: inline-block; }
   .switch input { opacity: 0; width: 0; height: 0; }
   .switch-track {
     position: absolute; inset: 0; border-radius: 99px;
-    background: var(--surface-hover); transition: background .15s;
+    background: var(--surface-hover);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+    transition: background 180ms var(--ease-standard), transform 90ms var(--ease-snap), box-shadow 160ms var(--ease-standard);
   }
+  .switch:hover .switch-track { filter: brightness(1.06); }
+  .switch:active .switch-track { transform: scaleX(1.045) scaleY(0.96); }
   .switch-track::after {
     content: ""; position: absolute; left: 2px; top: 2px;
     width: 18px; height: 18px; border-radius: 99px; background: #fff;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.28);
-    transition: transform .15s ease;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.28), 0 0 0 0.5px rgba(0,0,0,0.06);
+    transition: transform 200ms var(--ease-snap), width 120ms var(--ease-snap), box-shadow 160ms var(--ease-standard);
   }
-  .switch input:checked + .switch-track { background: var(--accent); }
+  .switch:active .switch-track::after { width: 22px; box-shadow: 0 2px 5px rgba(0,0,0,0.32); }
+  .switch input:checked + .switch-track { background: var(--accent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); }
   .switch input:checked + .switch-track::after { transform: translateX(16px); }
+  .switch:active input:checked + .switch-track::after { transform: translateX(12px); }
 
   /* Modal Dialog (For infrequent Tag/Priority & Path Rules) */
   .modal-backdrop {
@@ -1494,8 +1617,9 @@
   .rp-card:hover {
     transform: translateY(-2px);
     border-color: rgba(255, 255, 255, 0.24);
-    background: rgba(28, 33, 46, 0.48);
+    background: rgba(28, 33, 46, 0.56);
   }
+  .rp-card:active { transform: scale(0.99); }
   :root[data-theme="light"] .rp-card:hover { background: rgba(255, 255, 255, 0.68); }
   .rp-card.active {
     border-color: rgba(10, 132, 255, 0.58);
@@ -1523,7 +1647,10 @@
   }
   .rp-card-title { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.35; }
   .reports-desk.reader-open .rp-card-title { font-size: 13px; }
-  .rp-card-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--text-2); }
+  .rp-card-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-2); }
+  .rp-card-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px; }
+  .rp-card-meta > span:last-child { flex-shrink: 0; white-space: nowrap; }
+  .reports-desk.reader-open .rp-card-meta { font-size: 11px; }
   .rp-card-actions {
     display: flex; align-items: center; gap: 4px;
     opacity: 0; transition: opacity 0.15s;
@@ -1567,7 +1694,7 @@
     border-bottom: 1px solid var(--hairline);
     flex-shrink: 0;
   }
-  .rp-reader-title { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rp-reader-title { font-size: 13.5px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-block: 1px; }
   .rp-reader-btns { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
   .rp-pdf-frame {
     flex: 1; width: 100%; height: 100%; border: none; display: block;
@@ -1605,8 +1732,9 @@
   .agent-hint-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .agent-hint-dot { width: 7px; height: 7px; border-radius: 99px; background: var(--accent); flex-shrink: 0; opacity: 0.9; }
   .agent-hint-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-  .btn-xs { padding: 4px 10px; font-size: 12px; border-radius: 8px; }
+  .btn-xs { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
 </style>
+<link rel="stylesheet" href="/endfield-hud.css" />
 </head>
 <body>
 
@@ -1852,8 +1980,8 @@
             <div class="rp-reader-head">
               <span id="rp-reader-title" class="rp-reader-title">报告阅览</span>
               <div class="rp-reader-btns">
-                <button id="btn-rp-copy-md" class="btn btn-summary" type="button" style="padding:4px 10px;font-size:12px">复制 AI 简报</button>
-                <button id="btn-rp-open-one" class="btn" type="button" style="padding:4px 10px;font-size:12px">打开文件夹</button>
+                <button id="btn-rp-copy-md" class="btn btn-summary btn-xs" type="button">复制本篇简报</button>
+                <button id="btn-rp-open-one" class="btn btn-xs" type="button">打开文件夹</button>
                 <button id="btn-rp-close" class="day-drawer-close" type="button" title="关闭报告 (Esc)">✕</button>
               </div>
             </div>
@@ -1907,11 +2035,21 @@
         <div class="set-card">
           <div class="set-row">
             <div class="set-name">外观</div>
-            <select id="set-theme">
-              <option value="system">跟随系统</option>
-              <option value="dark">深色</option>
-              <option value="light">浅色</option>
-            </select>
+            <div class="seg" id="set-theme-seg" role="radiogroup" aria-label="外观主题">
+              <button type="button" data-val="system">跟随系统</button>
+              <button type="button" data-val="dark">深色</button>
+              <button type="button" data-val="light">浅色</button>
+            </div>
+          </div>
+          <div class="set-row">
+            <div>
+              <div class="set-name">界面风格</div>
+              <div class="set-hint">保留经典静谧外观，或切换为终末地工业科幻主题</div>
+            </div>
+            <div class="seg" id="set-skin-seg" role="radiogroup" aria-label="界面风格">
+              <button type="button" data-val="classic">经典原版</button>
+              <button type="button" data-val="endfield">终末地主题</button>
+            </div>
           </div>
           <div class="set-row">
             <div>
@@ -1954,11 +2092,11 @@
               <div class="set-name">同时打开多个软件时</div>
               <div class="set-hint">按分类优先级决定归属</div>
             </div>
-            <select id="set-override-mode">
-              <option value="browser">仅归类浏览器</option>
-              <option value="global">按优先级覆盖全部</option>
-              <option value="off">仅按当前窗口</option>
-            </select>
+            <div class="seg" id="set-override-seg" role="radiogroup" aria-label="多软件并行归属">
+              <button type="button" data-val="browser">仅归类浏览器</button>
+              <button type="button" data-val="global">覆盖全部</button>
+              <button type="button" data-val="off">仅当前窗口</button>
+            </div>
           </div>
           <div class="set-row">
             <div>
@@ -1969,9 +2107,10 @@
           </div>
           <div id="lifecycle-panel" class="set-subpanel" style="display:none">
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-              <select id="lc-running-pick" style="min-width:165px">
-                <option value="">从当前打开的软件选择...</option>
-              </select>
+              <button id="lc-running-pick" type="button" class="tg-select-btn" data-val="" aria-haspopup="listbox" aria-expanded="false" style="min-width:176px">
+                <span class="tg-select-val">从当前打开的软件选择...</span>
+                <svg class="tg-select-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
               <input id="lc-proc" type="text" placeholder="或输入程序名（如 Pomodoro.exe）" style="flex:1;min-width:170px" />
               <input id="lc-alias" type="text" placeholder="显示名称（可选）" style="width:130px" />
               <button id="btn-add-lc" class="btn btn-accent" type="button">添加</button>
@@ -1996,7 +2135,7 @@
           <div class="set-row">
             <div style="min-width:0;flex:1">
               <div class="set-name">存储位置</div>
-              <div id="data-dir-path" class="set-hint num selectable" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+              <div id="data-dir-path" class="set-hint num selectable" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-block:1px"></div>
             </div>
             <div style="display:flex;gap:8px;flex-shrink:0">
               <button id="btn-pick-dir" class="btn">更改</button>
@@ -2010,7 +2149,7 @@
         <div class="set-card">
           <div class="set-row">
             <div>
-              <div class="set-name">CircaTakt<span id="about-ver" class="ver-pill num">v0.4.1</span></div>
+              <div class="set-name">CircaTakt<span id="about-ver" class="ver-pill num">v0.5.0</span></div>
               <div id="update-status" class="set-hint">纯本地运行，仅在手动点击检查时访问更新源</div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
@@ -2082,7 +2221,10 @@
       <input id="pr-proc" type="text" placeholder="程序名包含（如 python 或 game）" />
       <input id="pr-path" type="text" placeholder="路径包含（如 steam）" />
       <input id="pr-alias" type="text" placeholder="显示名称（可选）" />
-      <select id="pr-tag"></select>
+      <button id="pr-tag" type="button" class="tg-select-btn" data-val="" aria-haspopup="listbox" aria-expanded="false" style="width:100%">
+        <span class="tg-select-val">选择分类</span>
+        <svg class="tg-select-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
     <div style="display:flex;justify-content:flex-end;margin-bottom:14px">
       <button id="btn-add-pr" class="btn btn-accent">添加规则</button>
@@ -2135,13 +2277,10 @@
         </div>
         <div>
           <div class="caption" style="margin-bottom:4px">期望最晚下机</div>
-          <select id="goal-bed-h" style="width:100%">
-            <option value="-1">不设限</option>
-            <option value="22">22:00</option>
-            <option value="23">23:00</option>
-            <option value="24">00:00</option>
-            <option value="25">01:00</option>
-          </select>
+          <button id="goal-bed-h" type="button" class="tg-select-btn" data-val="-1" aria-haspopup="listbox" aria-expanded="false" style="width:100%;min-width:0">
+            <span class="tg-select-val">不设限</span>
+            <svg class="tg-select-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:12px">
@@ -2151,9 +2290,11 @@
   </div>
 </div>
 
+<div id="tg-select-pop" class="tg-select-pop" role="listbox" aria-hidden="true"></div>
 <div id="tooltip"></div>
 <div id="toast"></div>
 
+<script src="/endfield-hud.js"></script>
 <script>
   const PALETTE = ['#0A84FF','#F25C54','#30D158','#FF9F0A','#BF5AF2','#64D2FF','#FF375F','#FFD60A','#5E5CE6','#8E8E93'];
   const state = {
@@ -2243,7 +2384,7 @@
   function tagMap() { const m = {}; (state.config?.tags || []).forEach(t => m[t.id] = t); return m; }
   function tagColor(id) {
     if (id === 'untagged') return 'var(--untagged)';
-    return tagMap()[id]?.color || 'var(--untagged)';
+    return safeColor(tagMap()[id]?.color || 'var(--untagged)');
   }
 
   const ANIM_CLASSES = ['view-out-up','view-out-down','view-out-left','view-out-right','view-in-bottom','view-in-top','view-in-right','view-in-left'];
@@ -2275,7 +2416,19 @@
   }
 
   function switchTab(tab) {
+    const hud = window.CircaTaktHud;
+    if (!hud) return applyTab(tab, false);
+    if (hud.isEndfield() && tab !== state.tab) ++viewTransToken;
+    hud.transition(() => applyTab(tab, hud.isEndfield()), {
+      skip: tab === state.tab,
+      direction: Math.sign(TAB_ORDER[tab] - TAB_ORDER[state.tab]),
+      key: tab
+    });
+  }
+
+  function applyTab(tab, hud) {
     if (tab === state.tab) return;
+    closeGlassMenu();
     const prevTab = state.tab;
     const wasToday = (prevTab === 'overview' && state.range === 'today');
     const willBeToday = (tab === 'overview' && state.range === 'today');
@@ -2300,9 +2453,9 @@
 
     clearAnim(prevPage);
     clearAnim(nextPage);
-    if (prevPage) prevPage.classList.add(outCls);
+    if (!hud && prevPage) prevPage.classList.add(outCls);
 
-    setTimeout(() => {
+    const showPage = () => {
       if (tok !== viewTransToken) return;
       document.querySelectorAll('.page').forEach(p => {
         clearAnim(p);
@@ -2310,12 +2463,28 @@
       });
       const sa = document.querySelector('.scroll-area');
       if (sa) sa.scrollTop = 0;
-      playInAnim(nextPage, inCls);
-    }, 120);
+      if (!hud) playInAnim(nextPage, inCls);
+    };
+    if (hud) showPage();
+    else setTimeout(showPage, 120);
   }
 
   async function switchRange(nextRange) {
-    if (!nextRange || nextRange === state.range) return;
+    if (!nextRange) return;
+    const hud = window.CircaTaktHud;
+    if (!hud?.isEndfield()) return applyRange(nextRange);
+
+    // Keep the current data visible until the latest request succeeds.
+    const token = ++viewTransToken;
+    if (nextRange === state.range) return;
+    const report = await api(`/api/report?range=${encodeURIComponent(nextRange)}`).catch(() => null);
+    if (token !== viewTransToken || !hud.isEndfield() || state.tab !== 'overview') return;
+    if (!report) return toast('周期数据加载失败，请重试');
+    return applyRange(nextRange, report);
+  }
+
+  async function applyRange(nextRange, report) {
+    if (nextRange === state.range) return;
     const prevRange = state.range;
     const wasToday = (state.tab === 'overview' && prevRange === 'today');
     const willBeToday = (state.tab === 'overview' && nextRange === 'today');
@@ -2336,9 +2505,9 @@
     const stage = $('overview-stage');
     const tok = ++viewTransToken;
     clearAnim(stage);
-    if (stage) stage.classList.add(outCls);
+    if (!report && stage) stage.classList.add(outCls);
 
-    const [rep] = await Promise.all([
+    const [rep] = report ? [report] : await Promise.all([
       api(`/api/report?range=${encodeURIComponent(nextRange)}`),
       new Promise(res => setTimeout(res, 120))
     ]);
@@ -2349,7 +2518,8 @@
     renderOverview();
     const sa = document.querySelector('.scroll-area');
     if (sa) sa.scrollTop = 0;
-    playInAnim(stage, inCls);
+    if (report) window.CircaTaktHud.rangeIn(stage, Math.sign(rangeOrder(nextRange) - rangeOrder(prevRange)));
+    else playInAnim(stage, inCls);
   }
 
   function closeModals() {
@@ -2362,21 +2532,32 @@
     bg.addEventListener('click', e => { if (e.target === bg) closeModals(); });
   });
 
+  let loadAllSeq = 0;
   async function loadAll() {
+    const seq = ++loadAllSeq;
+    const startSkinSeq = window.CircaTaktHud?.skinSaveSeq?.() ?? 0;
+    const requestedRange = state.range;
     const [cfg, st, rep] = await Promise.all([
       api('/api/config'),
       api('/api/status'),
       api(`/api/report?range=${encodeURIComponent(state.range)}`)
     ]);
+    if (seq !== loadAllSeq) return;
+    const skinChangedInFlight = (window.CircaTaktHud?.skinSaveSeq?.() ?? 0) !== startSkinSeq;
+    const skin = skinChangedInFlight
+      ? (document.documentElement.dataset.skin === 'endfield' ? 'endfield' : 'classic')
+      : (cfg.ui_skin === 'endfield' ? 'endfield' : 'classic');
+    cfg.ui_skin = skin;
     state.config = cfg;
     state.status = st;
-    state.report = rep;
+    if (requestedRange === state.range) state.report = rep;
     const qsTheme = new URLSearchParams(location.search).get('theme');
     const sysPref = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
     const pref = (qsTheme === 'light' || qsTheme === 'dark' || qsTheme === 'system') ? qsTheme : (cfg.theme || 'dark');
     const theme = pref === 'system' ? sysPref : (pref === 'light' ? 'light' : 'dark');
     document.documentElement.dataset.theme = theme;
-    postHost({ cmd: 'theme', value: theme });
+    document.documentElement.dataset.skin = skin;
+    postHost({ cmd: 'theme', value: theme, skin });
 
     renderChrome();
     renderOverview();
@@ -2473,6 +2654,7 @@
     $('today-app-dock').style.display = isTodayView ? 'flex' : 'none';
     const drawer = $('day-clock-drawer');
     if (drawer && !isDayFocus) {
+      if (!isTodayView) disposeClockEffects();
       drawer.style.display = 'none';
       drawer.className = 'day-clock-drawer';
       drawer.innerHTML = '';
@@ -2516,29 +2698,38 @@
 
     if (activeDay) {
       $('hero-label').innerHTML = activeCat
-        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · ${activeDay.label} ${activeDay.wd}`
+        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${escHtml(activeCat.name)} · ${activeDay.label} ${activeDay.wd}`
         : `${activeDay.label} ${activeDay.wd}`;
       $('hero-val').textContent = fmtDur(displaySumMin);
       $('hero-total').textContent = '';
     } else if (!isTodayView && days.length > 1) {
       const useCompleted = !!rep.includes_incomplete_today && (rep.completed_days_count || 0) > 0;
+      const partialOnly = !!rep.includes_incomplete_today && (rep.completed_days_count || 0) === 0;
       const denomDays = useCompleted ? rep.completed_days_count : (isMonthView ? recordedDays : days.length);
       const avgSource = useCompleted ? (rep.completed_tag_totals || totals) : totals;
       const avgSumMin = activeCat ? (avgSource[activeCat.id] || 0) : Object.values(avgSource).reduce((a, b) => a + b, 0);
-      $('hero-label').innerHTML = activeCat
-        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 日均`
-        : '日均使用';
-      $('hero-val').textContent = fmtDur(avgSumMin / Math.max(1, denomDays));
-      if (useCompleted) {
-        $('hero-total').textContent = `已完成 ${denomDays} 天均 · 含今日累计 ${fmtShort(displaySumMin)}`;
+      if (partialOnly) {
+        $('hero-label').innerHTML = activeCat
+          ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${escHtml(activeCat.name)} · 今日进行中`
+          : '今日进行中';
+        $('hero-val').textContent = fmtDur(displaySumMin);
+        $('hero-total').textContent = '周期内暂无已完整结束的历史日';
       } else {
-        $('hero-total').textContent = isMonthView
-          ? `4 周记录 ${recordedDays} 天 · 累计 ${fmtShort(displaySumMin)}`
-          : `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
+        $('hero-label').innerHTML = activeCat
+          ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${escHtml(activeCat.name)} · 日均`
+          : '日均使用';
+        $('hero-val').textContent = fmtDur(avgSumMin / Math.max(1, denomDays));
+        if (useCompleted) {
+          $('hero-total').textContent = `已完成 ${denomDays} 天均 · 含今日累计 ${fmtShort(displaySumMin)}`;
+        } else {
+          $('hero-total').textContent = isMonthView
+            ? `4 周记录 ${recordedDays} 天 · 累计 ${fmtShort(displaySumMin)}`
+            : `${days.length} 天累计 ${fmtShort(displaySumMin)}`;
+        }
       }
     } else {
       $('hero-label').innerHTML = activeCat
-        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${activeCat.name} · 今日`
+        ? `<span class="dot" style="background:${tagColor(activeCat.id)};margin-right:6px"></span>${escHtml(activeCat.name)} · 今日`
         : '今日总计';
       $('hero-val').textContent = fmtDur(displaySumMin);
       $('hero-total').textContent = '';
@@ -2549,6 +2740,8 @@
 
     if (!days.length) {
       if (isTodayView) {
+        syncAmbientClockBg();
+        renderTodayAppDock(null);
         renderClockDial({ day: '', label: '今天', wd: '', totals: {}, hourly: {}, timeline: [] }, tags, true);
       } else {
         $('main-chart').innerHTML = `<div class="empty">暂无记录，使用电脑几分钟后自动呈现。</div>`;
@@ -2600,7 +2793,7 @@
     $('cat-summary').innerHTML = nonZeroTags.map(t => {
       const dim = state.filterTagId && state.filterTagId !== t.id ? 'dim' : '';
       return `<div class="cat-stat ${dim}" data-tid="${t.id}">
-        <span class="cat-stat-name"><span class="dot" style="background:${tagColor(t.id)}"></span>${t.name}</span>
+        <span class="cat-stat-name"><span class="dot" style="background:${tagColor(t.id)}"></span>${escHtml(t.name)}</span>
         <span class="cat-stat-val num">${fmtShort(totals[t.id])}</span>
       </div>`;
     }).join('');
@@ -2642,6 +2835,8 @@
     let canvas = null, ctx = null;
     let W = 0, H = 0, dpr = 1;
     let curCx = 0, curCy = 0, curR = 0, anchorReady = false;
+    let curAx = 180, curAy = 0, curBx = 0, curBy = 135, curPx = 0, curPy = 0;
+    const RING_SCALE = 1.28;
     let lastSec = -1, lastMin = -1;
     let lastFieldDraw = 0;
     const waves = []; // { r, maxR, speed, width, strength, isMinute }
@@ -2751,22 +2946,77 @@
       });
     }
 
+    function ptCenter(el, cRect) {
+      const r = el.getBoundingClientRect();
+      return [r.left + r.width * 0.5 - cRect.left, r.top + r.height * 0.5 - cRect.top];
+    }
+
     function measureDialAnchor() {
       if (!canvas || !canvas.parentElement || W < 10 || H < 10) return null;
       const cRect = canvas.parentElement.getBoundingClientRect();
-      const dialEl = $('dial-tilt-plane') || $('split-left');
-      if (dialEl && state.tab === 'overview' && state.range === 'today') {
-        const dRect = dialEl.getBoundingClientRect();
-        if (dRect.width > 40 && dRect.height > 40) {
-          const ax = (dRect.left + dRect.width * 0.5) - cRect.left;
-          const ay = (dRect.top + dRect.height * 0.5) - cRect.top;
-          const dialRef = Math.min(dRect.width, dRect.height);
-          const minDim = Math.min(W, H);
-          const ar = Math.min(minDim * 0.45, Math.max(minDim * 0.32, dialRef * 0.68));
-          return { x: ax, y: ay, r: ar };
+      const chart = $('main-chart');
+      if (chart && state.tab === 'overview' && state.range === 'today') {
+        const elC  = chart.querySelector('.dial-anchor-c');
+        const elXp = chart.querySelector('.dial-anchor-xp');
+        const elXm = chart.querySelector('.dial-anchor-xm');
+        const elYp = chart.querySelector('.dial-anchor-yp');
+        const elYm = chart.querySelector('.dial-anchor-ym');
+        if (elC && elXp && elXm && elYp && elYm) {
+          const [cx, cy] = ptCenter(elC, cRect);
+          const [xpx, xpy] = ptCenter(elXp, cRect);
+          const [xmx, xmy] = ptCenter(elXm, cRect);
+          const [ypx, ypy] = ptCenter(elYp, cRect);
+          const [ymx, ymy] = ptCenter(elYm, cRect);
+          const dxpX = xpx - cx, dxpY = xpy - cy;
+          const dxmX = xmx - cx, dxmY = xmy - cy;
+          const dypX = ypx - cx, dypY = ypy - cy;
+          const dymX = ymx - cx, dymY = ymy - cy;
+          const lxp = Math.hypot(dxpX, dxpY), lxm = Math.hypot(dxmX, dxmY);
+          const lyp = Math.hypot(dypX, dypY), lym = Math.hypot(dymX, dymY);
+          if (lxp > 20 && lxm > 20 && lyp > 20 && lym > 20) {
+            // Exact 3D projective homography of the tilted dial plane from 5 SVG anchors:
+            // P(u, v) = C + (u*A + v*B) / (1 + u*px + v*py), where (u, v) is in dial-disc radius units.
+            const px = (lxm - lxp) / (lxm + lxp);
+            const py = (lym - lyp) / (lym + lyp);
+            const ax = dxpX * (1 + px), ay = dxpY * (1 + px);
+            const bx = dypX * (1 + py), by = dypY * (1 + py);
+            const rScreen = Math.hypot(ax, ay) * RING_SCALE;
+            return { exact: true, x: cx, y: cy, ax, ay, bx, by, px, py, r: rScreen };
+          }
         }
       }
-      return { x: W * 0.36, y: H * 0.54, r: Math.min(W, H) * 0.40 };
+      const r0 = Math.min(W, H) * 0.40;
+      const discR = r0 / RING_SCALE;
+      const cosR = Math.cos(-0.21), sinR = Math.sin(-0.21), tiltY = 0.74;
+      return {
+        exact: false,
+        x: W * 0.42, y: H * 0.54,
+        ax: discR * cosR, ay: discR * sinR * tiltY,
+        bx: -discR * sinR, by: discR * cosR * tiltY,
+        px: 0, py: 0,
+        r: r0
+      };
+    }
+
+    function applyAnchor(anc, direct) {
+      if (!anc) return;
+      if (!anchorReady || direct) {
+        curCx = anc.x; curCy = anc.y; curR = anc.r;
+        curAx = anc.ax; curAy = anc.ay; curBx = anc.bx; curBy = anc.by;
+        curPx = anc.px; curPy = anc.py;
+        anchorReady = true;
+      } else {
+        const ease = 0.18;
+        curCx += (anc.x - curCx) * ease;
+        curCy += (anc.y - curCy) * ease;
+        curR  += (anc.r - curR) * ease;
+        curAx += (anc.ax - curAx) * ease;
+        curAy += (anc.ay - curAy) * ease;
+        curBx += (anc.bx - curBx) * ease;
+        curBy += (anc.by - curBy) * ease;
+        curPx += (anc.px - curPx) * ease;
+        curPy += (anc.py - curPy) * ease;
+      }
     }
 
     function resize() {
@@ -2782,13 +3032,7 @@
         canvas.height = nh;
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const anc = measureDialAnchor();
-      if (anc) {
-        curCx = anc.x;
-        curCy = anc.y;
-        curR = anc.r;
-        anchorReady = true;
-      }
+      applyAnchor(measureDialAnchor(), true);
       lastFieldDraw = 0;
     }
 
@@ -2854,17 +3098,11 @@
 
       const anc = measureDialAnchor();
       if (anc) {
-        if (!anchorReady) {
-          curCx = anc.x; curCy = anc.y; curR = anc.r; anchorReady = true;
-        } else {
-          const ease = performance.now() < splitAnimUntil ? 0.28 : 0.18;
-          curCx += (anc.x - curCx) * ease;
-          curCy += (anc.y - curCy) * ease;
-          curR += (anc.r - curR) * ease;
-        }
+        // Lock directly to exact 3D-projected SVG dial anchors (zero drift/lag during CSS transitions & hover tilt)
+        applyAnchor(anc, !!anc.exact);
       }
       const R = curR > 20 ? curR : Math.min(W, H) * 0.40;
-      const cx = anchorReady ? curCx : W * 0.36;
+      const cx = anchorReady ? curCx : W * 0.42;
       const cy = anchorReady ? curCy : H * 0.54;
 
       // Immediately stop emitting new waves as soon as leaving Today; resume once condensed back in Today
@@ -2893,12 +3131,15 @@
       }
 
       const scatter = 1 - mix; // 0 = intact clock, 1 = dispersed mist
-      const tiltY = 0.74;
-      const cosRot = Math.cos(-0.21), sinRot = Math.sin(-0.21);
+      const invR = RING_SCALE / Math.max(20, R);
       function project(lx, ly) {
-        const rx = lx * cosRot - ly * sinRot;
-        const ry = (lx * sinRot + ly * cosRot) * tiltY;
-        return [cx + rx, cy + ry];
+        const u = lx * invR;
+        const v = ly * invR;
+        const denom = Math.max(0.28, 1 + u * curPx + v * curPy);
+        return [
+          cx + (u * curAx + v * curBx) / denom,
+          cy + (u * curAy + v * curBy) / denom
+        ];
       }
 
       for (let wi = 0; wi < waves.length; wi++) {
@@ -2906,17 +3147,20 @@
         const prog = w.r / w.maxR;
         const fade = Math.max(0, 1 - prog) * mix;
         if (fade <= 0.01) continue;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(1, tiltY);
         ctx.beginPath();
-        ctx.arc(0, 0, w.r, 0, Math.PI * 2);
+        const segs = 64;
+        for (let s = 0; s <= segs; s++) {
+          const a = (s / segs) * Math.PI * 2;
+          const [wx, wy] = project(Math.cos(a) * w.r, Math.sin(a) * w.r);
+          if (s === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.closePath();
         ctx.strokeStyle = w.isMinute
           ? `rgba(${pulseRgb}, ${(fade * (isLight ? 0.36 : 0.22)).toFixed(3)})`
           : `rgba(${baseRgb}, ${(fade * (isLight ? 0.20 : 0.09)).toFixed(3)})`;
         ctx.lineWidth = w.isMinute ? (isLight ? 2.8 : 2.4) : (isLight ? 1.45 : 1.2);
         ctx.stroke();
-        ctx.restore();
       }
 
       function evalWave(d) {
@@ -3061,9 +3305,10 @@
       }
 
       const isLight = document.documentElement.dataset.theme === 'light';
-      const baseRgb = isLight ? '48, 76, 128' : '138, 178, 214';
-      const pulseRgb = isLight ? '18, 108, 218' : '116, 206, 242';
-      const minRgb = isLight ? '92, 68, 206' : '168, 152, 246';
+      const hud = document.documentElement.dataset.skin === 'endfield';
+      const baseRgb = hud ? (isLight ? '60, 69, 74' : '181, 191, 196') : (isLight ? '48, 76, 128' : '138, 178, 214');
+      const pulseRgb = hud ? (isLight ? '38, 104, 119' : '151, 213, 222') : (isLight ? '18, 108, 218' : '116, 206, 242');
+      const minRgb = hud ? (isLight ? '149, 103, 24' : '233, 201, 132') : (isLight ? '92, 68, 206' : '168, 152, 246');
 
       ctx.clearRect(0, 0, W, H);
 
@@ -3165,7 +3410,9 @@
         state.status = await api('/api/status');
         renderChrome();
         if (state.tab === 'overview' && state.range === 'today' && state.report) {
-          state.report = await api('/api/report?range=today');
+          const today = await api('/api/report?range=today');
+          if (state.range !== 'today') return;
+          state.report = today;
           renderOverview();
         }
       } catch {}
@@ -3194,8 +3441,8 @@
     strip.style.display = 'flex';
     const items = list.length ? list.map(s => {
       const live = liveSet.has(s.process.toLowerCase());
-      return `<span class="bg-pill"><span class="dot" style="background:${live ? 'var(--success)' : 'var(--accent)'}"></span><span>${s.name}</span><span class="caption num">${fmtShort(s.minutes)} · ${s.sessions} 次</span></span>`;
-    }).join('') : [...liveSet].map(p => `<span class="bg-pill"><span class="dot" style="background:var(--success)"></span><span>${cleanAppTitle(p)}</span><span class="caption">运行中</span></span>`).join('');
+      return `<span class="bg-pill"><span class="dot" style="background:${live ? 'var(--success)' : 'var(--accent)'}"></span><span>${escHtml(s.name)}</span><span class="caption num">${fmtShort(s.minutes)} · ${s.sessions} 次</span></span>`;
+    }).join('') : [...liveSet].map(p => `<span class="bg-pill"><span class="dot" style="background:var(--success)"></span><span>${escHtml(cleanAppTitle(p))}</span><span class="caption">运行中</span></span>`).join('');
     strip.innerHTML = `<span>后台伴随</span>${items}`;
   }
 
@@ -3205,10 +3452,10 @@
 
   function appIconHtml(name, path) {
     const clean = cleanAppTitle(name);
-    const letter = (clean[0] || '?').toUpperCase();
+    const letter = escHtml(Array.from(clean)[0] || '?');
     if (!path) return `<span class="app-ico">${letter}</span>`;
     const src = `/api/icon?path=${encodeURIComponent(path)}`;
-    return `<span class="app-ico"><img src="${src}" alt="" onerror="this.remove();this.parentNode.textContent='${letter.replace(/'/g, '')}'"/></span>`;
+    return `<span class="app-ico"><img src="${escHtml(src)}" alt="" data-fallback="${letter}" onerror="const p=this.parentNode;if(p)p.textContent=this.dataset.fallback||'?';"/></span>`;
   }
 
   function getPointerFramingDelta(nowDeg) {
@@ -3251,7 +3498,16 @@
     const dock = $('today-app-dock');
     const tm = tagMap();
     let rows = (day?.top_procs || []).slice();
-    if (state.filterTagId) rows = rows.filter(r => r.tag_id === state.filterTagId);
+    if (state.filterTagId) {
+      const fTid = state.filterTagId;
+      rows = rows.map(r => {
+        if (r.tag_minutes && Object.keys(r.tag_minutes).length) {
+          const m = r.tag_minutes[fTid] || 0;
+          return m > 0 ? { ...r, minutes: Math.round(m * 10) / 10, tag_id: fTid } : null;
+        }
+        return r.tag_id === fTid ? r : null;
+      }).filter(Boolean).sort((a, b) => b.minutes - a.minutes);
+    }
     const totalDayMin = Math.max(1, Object.values(day?.totals || {}).reduce((a, b) => a + b, 0));
     const isApps = state.todaySplit === 'apps';
 
@@ -3283,8 +3539,8 @@
         <div class="dock-detail-zone">
           <div class="dock-detail-top">
             <div class="dock-app-left">
-              <span class="dock-app-name" title="${r.name}">${disp}</span>
-              <span class="dock-cat-badge"><span class="dot" style="width:6px;height:6px;background:${col}"></span>${tname}</span>
+              <span class="dock-app-name" title="${escHtml(r.name)}">${escHtml(disp)}</span>
+              <span class="dock-cat-badge"><span class="dot" style="width:6px;height:6px;background:${col}"></span>${escHtml(tname)}</span>
             </div>
             <div class="dock-app-right">
               <span class="dock-app-dur num">${fmtDur(r.minutes)}</span>
@@ -3296,7 +3552,7 @@
       </div>`;
     }).join('') + `</div>`;
 
-    // Clicking anywhere in compact 30% right space expands it to 70% + animates clock left & rotated!
+    // Expand the frosted dock to 60% and reframe the dial behind it.
     dock.onclick = e => {
       if (e.target.closest('#btn-dock-toggle')) {
         e.stopPropagation();
@@ -3359,6 +3615,10 @@
 
   let clockLightCleanup = null;
   let clockSweepCleanup = null;
+  function disposeClockEffects() {
+    if (clockLightCleanup) { clockLightCleanup(); clockLightCleanup = null; }
+    if (clockSweepCleanup) { clockSweepCleanup(); clockSweepCleanup = null; }
+  }
 
   function easeInOutCubic(u) {
     return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
@@ -3396,8 +3656,7 @@
   }
 
   function renderClockDial(d, tags, isLiveToday, targetBox, opts = {}) {
-    if (clockLightCleanup) { clockLightCleanup(); clockLightCleanup = null; }
-    if (clockSweepCleanup) { clockSweepCleanup(); clockSweepCleanup = null; }
+    disposeClockEffects();
     const doSweep = !!opts.animateSweep;
     const sweepDur = opts.sweepDuration || 1500;
     const sweepDelay = opts.sweepDelay || 0;
@@ -3476,7 +3735,29 @@
         <filter id="pivotShadow" x="-60%" y="-60%" width="220%" height="220%">
           <feDropShadow id="pivotShadowNode" dx="3" dy="6" stdDeviation="4.2" flood-color="#000" flood-opacity="${isLight ? '0.24' : '0.58'}"/>
         </filter>
+        <clipPath id="dialContourClip">
+          <circle cx="${cx}" cy="${cy}" r="205"/>
+        </clipPath>
+        <radialGradient id="handBeamGrad" cx="50%" cy="100%" r="96%">
+          <stop offset="0%" stop-color="${isLight ? 'rgba(123,95,214,0.22)' : 'rgba(181,158,248,0.26)'}"/>
+          <stop offset="58%" stop-color="${isLight ? 'rgba(123,95,214,0.08)' : 'rgba(181,158,248,0.09)'}"/>
+          <stop offset="100%" stop-color="transparent"/>
+        </radialGradient>
       </defs>`;
+
+    // Helper: deterministic organic topographic contour loop (non-intersecting smooth elevation rings)
+    function buildContourLoop(baseR, a1, a2, a3, p1, p2, p3, ox, oy) {
+      const steps = 64;
+      let dStr = '';
+      for (let i = 0; i < steps; i++) {
+        const th = (i / steps) * Math.PI * 2;
+        const r = baseR + a1 * Math.sin(2 * th + p1) + a2 * Math.cos(3 * th + p2) + a3 * Math.sin(th + p3);
+        const px = cx + ox + Math.cos(th) * r;
+        const py = cy + oy + Math.sin(th) * r;
+        dStr += (i === 0 ? 'M' : 'L') + px.toFixed(1) + ' ' + py.toFixed(1) + ' ';
+      }
+      return dStr + 'Z';
+    }
 
     // Subtle physical disc thickness edge
     svg += `<circle id="dial-bevel" cx="${cx + 3}" cy="${cy + 9}" r="236" fill="${rimBevelCol}" opacity="0.92"/>`;
@@ -3489,9 +3770,33 @@
     // Dynamic directional metallic rim bevel glint
     svg += `<circle cx="${cx}" cy="${cy}" r="235" fill="none" stroke="url(#rimGlint)" stroke-width="2.2" pointer-events="none"/>`;
 
+    // Original vector topographic contour field inside dial dish (low-contrast cartographic texture)
+    const contourCol = isLight ? '#1F2937' : '#D3D4CF';
+    const contourRings = [
+      [42,  4.2, 2.2, 2.0, 0.4, 1.1, 2.2, -26, -18, isLight ? 0.085 : 0.105],
+      [68,  6.5, 3.4, 3.0, 0.5, 1.2, 2.1, -22, -15, isLight ? 0.072 : 0.090],
+      [96,  8.2, 4.2, 3.6, 0.6, 1.3, 2.0, -17, -11, isLight ? 0.062 : 0.078],
+      [124, 9.4, 4.8, 3.8, 0.7, 1.4, 1.9, -12,  -8, isLight ? 0.056 : 0.070],
+      [152, 9.8, 5.2, 3.5, 0.8, 1.5, 1.8,  -7,  -5, isLight ? 0.050 : 0.062],
+      [180, 9.2, 4.8, 3.0, 0.9, 1.6, 1.7,  -3,  -2, isLight ? 0.045 : 0.054],
+      [208, 8.4, 4.4, 2.6, 1.0, 1.7, 1.6,   0,   0, isLight ? 0.040 : 0.048]
+    ];
+    svg += `<g class="dial-contours" clip-path="url(#dialContourClip)" pointer-events="none" fill="none">`;
+    contourRings.forEach(([br, a1, a2, a3, p1, p2, p3, ox, oy, op], idx) => {
+      const sw = idx === 0 || idx === 3 ? (isLight ? '0.85' : '0.9') : (isLight ? '0.68' : '0.72');
+      svg += `<path d="${buildContourLoop(br, a1, a2, a3, p1, p2, p3, ox, oy)}" stroke="${contourCol}" stroke-width="${sw}" opacity="${op.toFixed(3)}"/>`;
+    });
+    // Subtle cartographic crosshair axes inside dish (leaving clear space around center pivot)
+    const crossOp = isLight ? '0.06' : '0.065';
+    svg += `<line x1="${cx - 200}" y1="${cy}" x2="${cx - 26}" y2="${cy}" stroke="${contourCol}" stroke-width="0.7" stroke-dasharray="3 6" opacity="${crossOp}"/>`;
+    svg += `<line x1="${cx + 26}" y1="${cy}" x2="${cx + 200}" y2="${cy}" stroke="${contourCol}" stroke-width="0.7" stroke-dasharray="3 6" opacity="${crossOp}"/>`;
+    svg += `<line x1="${cx}" y1="${cy - 200}" x2="${cx}" y2="${cy - 26}" stroke="${contourCol}" stroke-width="0.7" stroke-dasharray="3 6" opacity="${crossOp}"/>`;
+    svg += `<line x1="${cx}" y1="${cy + 26}" x2="${cx}" y2="${cy + 200}" stroke="${contourCol}" stroke-width="0.7" stroke-dasharray="3 6" opacity="${crossOp}"/>`;
+    svg += `</g>`;
+
     // Clean precision hairlines separating rim bezel from flat face
     svg += `<circle cx="${cx}" cy="${cy}" r="208" fill="none" stroke="${discStroke}" stroke-width="1"/>`;
-    svg += `<circle cx="${cx}" cy="${cy}" r="138" fill="none" stroke="${discStroke}" stroke-width="0.85" stroke-dasharray="2 7" opacity="0.65"/>`;
+    svg += `<circle cx="${cx}" cy="${cy}" r="138" fill="none" stroke="${discStroke}" stroke-width="0.85" stroke-dasharray="2 7" opacity="0.52"/>`;
 
     // Outer Edge Time-Block Bezel Track
     svg += `<path d="${sectorPath(cx, cy, rRimIn, rRimOut, 0, 359.95)}" fill="var(--dial-rim-track)"/>`;
@@ -3512,42 +3817,81 @@
     });
     svg += `</g>`;
 
+    // Crisp 24-hour bezel cell dividers ("watch grid slots" across the time track)
+    const slotCol = isLight ? 'rgba(255,255,255,0.62)' : 'rgba(14,15,20,0.44)';
+    svg += `<g pointer-events="none">`;
+    for (let h = 0; h < 24; h++) {
+      const deg = (h / 24) * 360;
+      const [gx1, gy1] = polar(cx, cy, rRimIn, deg);
+      const [gx2, gy2] = polar(cx, cy, rRimOut, deg);
+      svg += `<line x1="${gx1.toFixed(1)}" y1="${gy1.toFixed(1)}" x2="${gx2.toFixed(1)}" y2="${gy2.toFixed(1)}" stroke="${slotCol}" stroke-width="${h % 6 === 0 ? 1.4 : 0.9}"/>`;
+    }
+    svg += `</g>`;
+
     // Delicate luminous sweep cursor along outer rim during 00:00 -> target coloring reveal
     svg += `<g id="dialSweepHead" opacity="0" pointer-events="none">
       <line x1="${cx}" y1="${cy - rRimOut - 4}" x2="${cx}" y2="${cy - rRimIn + 4}" stroke="${isLight ? '#007AFF' : '#B8B0FF'}" stroke-width="2.4" stroke-linecap="round"/>
       <circle cx="${cx}" cy="${cy - (rRimIn + rRimOut) * 0.5}" r="3.4" fill="${isLight ? '#007AFF' : '#D6D1FF'}"/>
     </g>`;
 
-    // Delicate 24h horological perimeter ticks, tiny cardinal triangles & numerals
-    for (let h = 0; h < 24; h++) {
-      const deg = (h / 24) * 360;
-      const isMajor = h % 6 === 0;
-      const isMid = h % 3 === 0 && !isMajor;
-      const tIn = isMajor ? 240 : (isMid ? 241 : 242);
-      const tOut = isMajor ? 252 : (isMid ? 248 : 246);
-      const [x1, y1] = polar(cx, cy, tIn, deg);
-      const [x2, y2] = polar(cx, cy, tOut, deg);
+    const ring = window.CircaTaktHud?.isEndfield()
+      ? window.CircaTaktHud.mechanicalRing({ compact: !!targetBox }) : null;
+    if (ring) svg += ring.base;
+
+    // Segmented precision outer mechanical guide rails (4 clean quadrant arcs avoiding 00/06/12/18 markers)
+    const railCol = isLight ? 'rgba(15,23,42,0.14)' : 'rgba(211,212,207,0.16)';
+    svg += `<g class="dial-guides" pointer-events="none" fill="none">`;
+    const quadrants = [[14, 76], [104, 166], [194, 256], [284, 346]];
+    const guides = quadrants;
+    guides.forEach(([a0, a1]) => {
+      const [ax1, ay1] = polar(cx, cy, 254, a0);
+      const [ax2, ay2] = polar(cx, cy, 254, a1);
+      svg += `<path d="M ${ax1.toFixed(1)} ${ay1.toFixed(1)} A 254 254 0 0 1 ${ax2.toFixed(1)} ${ay2.toFixed(1)}" stroke="${railCol}" stroke-width="0.9"/>`;
+    });
+    svg += `</g>`;
+
+    // 96-slot precision perimeter ticks (15-min intervals), hollow cardinal triangles & 3h numerals
+    for (let q = 0; q < 96; q++) {
+      const deg = (q / 96) * 360;
+      const isHour = q % 4 === 0;
+      const isHalf = q % 4 === 2;
+      const h = q / 4;
+      const isMajor = isHour && h % 6 === 0;
+      const isMid = isHour && h % 3 === 0 && !isMajor;
 
       if (isMajor) {
-        const [tx, ty] = polar(cx, cy, 240, deg);
-        const [b1x, b1y] = polar(cx, cy, 249, deg - 1.1);
-        const [b2x, b2y] = polar(cx, cy, 249, deg + 1.1);
-        svg += `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="var(--text-2)" opacity="0.85"/>`;
+        const [tx, ty] = polar(cx, cy, 239.5, deg);
+        const [b1x, b1y] = polar(cx, cy, 249.5, deg - 1.25);
+        const [b2x, b2y] = polar(cx, cy, 249.5, deg + 1.25);
+        svg += `<polygon points="${tx.toFixed(1)},${ty.toFixed(1)} ${b1x.toFixed(1)},${b1y.toFixed(1)} ${b2x.toFixed(1)},${b2y.toFixed(1)}" fill="none" stroke="var(--text-2)" stroke-width="1.35" stroke-linejoin="round" opacity="0.90"/>`;
+      } else if (isHour) {
+        const tIn = isMid ? 240.5 : 241.5;
+        const tOut = isMid ? 249.5 : 247;
+        const [x1, y1] = polar(cx, cy, tIn, deg);
+        const [x2, y2] = polar(cx, cy, tOut, deg);
+        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMid ? 'var(--text-2)' : 'var(--hairline-strong)'}" stroke-width="${isMid ? 1.45 : 1.05}" stroke-linecap="round"/>`;
       } else {
-        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${isMid ? 'var(--text-2)' : 'var(--hairline-strong)'}" stroke-width="${isMid ? 1.4 : 1}" stroke-linecap="round"/>`;
+        const tIn = 242;
+        const tOut = isHalf ? 245.6 : 244.2;
+        const [x1, y1] = polar(cx, cy, tIn, deg);
+        const [x2, y2] = polar(cx, cy, tOut, deg);
+        svg += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${contourCol}" stroke-width="0.75" opacity="${isHalf ? (isLight ? '0.24' : '0.26') : (isLight ? '0.13' : '0.15')}" stroke-linecap="round"/>`;
       }
 
       if (isMajor || isMid) {
-        const [lx, ly] = polar(cx, cy, 271, deg);
+        const [lx, ly] = polar(cx, cy, ring ? 266 : 271, deg);
         svg += `<text x="${lx.toFixed(1)}" y="${(ly + 5).toFixed(1)}" text-anchor="middle" font-size="${isMajor ? 15 : 12.5}" font-weight="${isMajor ? 600 : 400}" fill="${isMajor ? 'var(--text-2)' : 'var(--text-3)'}" class="num">${String(h).padStart(2, '0')}</text>`;
       }
     }
 
-    // Current-time Rim Alignment Tick + Floating Single Capsule Hand with Dynamic Cast Shadow
+    // Current-time Rim Alignment Tick + Soft ±7° Radar Glow Cone + Floating Single Capsule Hand
     if (isLiveToday) {
       const initHandDeg = doSweep ? 0 : nowDeg;
       svg += `<g id="dial-hand-rot" transform="rotate(${initHandDeg.toFixed(2)} ${cx} ${cy})">
+        <path d="${sectorPath(cx, cy, 22, rRimOut - 1, -7, 7)}" fill="url(#handBeamGrad)" pointer-events="none"/>
+        <line x1="${cx}" y1="${cy - 134}" x2="${cx}" y2="${cy - rRimOut - 2}" stroke="var(--dial-hand-hi)" stroke-width="1" opacity="0.34" pointer-events="none"/>
         <line x1="${cx}" y1="${cy - rRimIn + 4}" x2="${cx}" y2="${cy - rRimOut - 6}" stroke="var(--dial-hand-hi)" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="${cx}" cy="${cy - (rRimIn + rRimOut) * 0.5}" r="3.1" fill="var(--dial-hand-hi)" opacity="0.90" pointer-events="none"/>
         <g filter="url(#softHandShadow)">
           <rect x="${cx - 9}" y="${cy - 134}" width="18" height="104" rx="9" fill="url(#handGrad)"/>
           <rect x="${cx - 7}" y="${cy - 131}" width="5.5" height="96" rx="2.8" fill="#FFFFFF" opacity="0.18"/>
@@ -3555,13 +3899,20 @@
       </g>`;
     }
 
-    // Minimalist extruded center pivot button
+    // Minimalist extruded center pivot button + 5 invisible 3D perspective anchors for background dot-matrix alignment
     svg += `<g filter="url(#pivotShadow)">
       <circle cx="${cx}" cy="${cy}" r="13" fill="url(#pivotGrad)" stroke="${discStroke}" stroke-width="1"/>
       <circle cx="${cx - 2}" cy="${cy - 2}" r="4" fill="#FFFFFF" opacity="${isLight ? '0.68' : '0.14'}"/>
+    </g>
+    <g pointer-events="none" opacity="0">
+      <circle class="dial-anchor-c"  cx="${cx}" cy="${cy}" r="1" fill="#000"/>
+      <circle class="dial-anchor-xp" cx="${cx + 236}" cy="${cy}" r="1" fill="#000"/>
+      <circle class="dial-anchor-xm" cx="${cx - 236}" cy="${cy}" r="1" fill="#000"/>
+      <circle class="dial-anchor-yp" cx="${cx}" cy="${cy + 236}" r="1" fill="#000"/>
+      <circle class="dial-anchor-ym" cx="${cx}" cy="${cy - 236}" r="1" fill="#000"/>
     </g>`;
 
-    svg += `</svg></div></div></div>`;
+    svg += `</svg>${ring?.layers || ''}</div></div></div>`;
     const box = targetBox || $('main-chart');
     box.innerHTML = svg;
 
@@ -3618,11 +3969,11 @@
         const hd = (d.hourly || {})[hKey] || {};
         const hRows = tags.map(x => [x.name, hd[x.id] || 0, tagColor(x.id)]).filter(([, v]) => v > 0);
         const extra = hRows.length > 1
-          ? `<div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--hairline);font-size:11.5px;color:var(--text-2)">该时段构成${hRows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:3px"><span><span class="dot" style="background:${c};margin-right:5px"></span>${n}</span><span class="num">${Math.round(v)}m</span></div>`).join('')}</div>`
+          ? `<div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--hairline);font-size:11.5px;color:var(--text-2)">该时段构成${hRows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:3px"><span><span class="dot" style="background:${safeColor(c)};margin-right:5px"></span>${escHtml(n)}</span><span class="num">${Math.round(v)}m</span></div>`).join('')}</div>`
           : '';
         showTT(e, `<div style="font-weight:600" class="num">${fmtClockMin(s.start)} – ${fmtClockMin(s.end)}</div>
           <div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px">
-            <span><span class="dot" style="background:${tagColor(s.tag_id)};margin-right:6px"></span>${t.name}</span>
+            <span><span class="dot" style="background:${tagColor(s.tag_id)};margin-right:6px"></span>${escHtml(t.name)}</span>
             <span class="num" style="font-weight:600">${fmtShort(dur)}</span>
           </div>${extra}`);
       };
@@ -3848,7 +4199,7 @@
       svg += `<text x="${cx}" y="${topY}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--text)" class="num">${fmtShort(acc * 60)}</text>`;
     }
     svg += `<rect x="${cx - 34}" y="${H - 24}" width="68" height="20" rx="10" fill="var(--surface-2)"/>`;
-    svg += `<text x="${cx}" y="${H - 10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)" class="num">${d.label} ${d.wd}</text>`;
+    svg += `<text x="${cx}" y="${H - 10}" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text)" class="num">${escHtml(d.label)} ${escHtml(d.wd)}</text>`;
     svg += `</g></svg>`;
 
     const box = $('main-chart');
@@ -3860,7 +4211,7 @@
         const body = rows.length
           ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${fmtShort(v)}</span></div>`).join('')
           : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · 点击返回总览</div>${body}`);
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${escHtml(d.label)} ${escHtml(d.wd)} · 点击返回总览</div>${body}`);
       };
       g.onmousemove = moveTT;
       g.onmouseleave = hideTT;
@@ -3875,7 +4226,7 @@
 
     let html = `<div class="dna-wrap dna-focus-strip"><div class="dna-grid"><div></div>`;
     for (let h = 0; h < 24; h++) html += `<div class="dna-h num">${h % 6 === 0 ? String(h).padStart(2, '0') : ''}</div>`;
-    html += `<button class="dna-day sel" id="focused-row-btn" title="点击返回全部日期">${d.wd}</button>`;
+    html += `<button class="dna-day sel" id="focused-row-btn" title="点击返回全部日期">${escHtml(d.wd)}</button>`;
     for (let h = 0; h < 24; h++) {
       const hd = (d.hourly || {})[String(h)] || {};
       if (selTag) {
@@ -3902,15 +4253,15 @@
         const hStr = `${String(h).padStart(2,'0')}:00 – ${String((h+1)%24).padStart(2,'0')}:00`;
         if (selTag) {
           const mins = Math.round(hd[selTag.id] || 0);
-          showTT(e, `<div style="font-weight:600">${d.label} · ${hStr}</div>
-            <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${selColor};margin-right:6px"></span>${selTag.name} <strong style="color:var(--text);margin-left:6px" class="num">${mins > 0 ? mins + 'm' : '无记录'}</strong></div>`);
+          showTT(e, `<div style="font-weight:600">${escHtml(d.label)} · ${hStr}</div>
+            <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${selColor};margin-right:6px"></span>${escHtml(selTag.name)} <strong style="color:var(--text);margin-left:6px" class="num">${mins > 0 ? mins + 'm' : '无记录'}</strong></div>`);
           return;
         }
         const rows = tags.map(t => [t.name, hd[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
         const body = rows.length
           ? rows.map(([n, v, col]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${col};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${Math.round(v)}m</span></div>`).join('')
           : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${escHtml(d.label)} ${escHtml(d.wd)} · ${hStr}</div>${body}`);
       };
       c.onmousemove = moveTT;
       c.onmouseleave = hideTT;
@@ -3930,7 +4281,7 @@
           const dim = state.filterTagId && state.filterTagId !== t.id ? 'dim' : '';
           return `<div class="day-drawer-cat-row ${dim}" data-tid="${t.id}">
             <div class="day-drawer-cat-top">
-              <span class="day-drawer-cat-name"><span class="dot" style="background:${tagColor(t.id)}"></span>${t.name}</span>
+              <span class="day-drawer-cat-name"><span class="dot" style="background:${tagColor(t.id)}"></span>${escHtml(t.name)}</span>
               <span class="day-drawer-cat-val num">${fmtShort(mins)}</span>
             </div>
             <div class="day-drawer-cat-bar"><span style="width:${pct.toFixed(1)}%;background:${tagColor(t.id)}"></span></div>
@@ -3943,7 +4294,7 @@
     drawer.innerHTML = `
       <div class="day-drawer-head">
         <div class="day-drawer-title">
-          <span>${d.label} ${d.wd} · 24 小时分布</span>
+          <span>${escHtml(d.label)} ${escHtml(d.wd)} · 24 小时分布</span>
           <span class="caption num">${fmtDur(totalMin)}</span>
         </div>
         <button id="btn-close-day-drawer" class="day-drawer-close" type="button" title="关闭并返回 (Esc)">✕</button>
@@ -4062,7 +4413,7 @@
         const body = rows.length
           ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${fmtShort(v)}</span></div>`).join('')
           : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd}</div>${body}`);
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${escHtml(d.label)} ${escHtml(d.wd)}</div>${body}`);
       };
       el.onmousemove = moveTT;
       el.onmouseleave = hideTT;
@@ -4160,7 +4511,7 @@
             <span class="num" style="font-weight:600">${fmtShort(v)}</span>
           </div>`).join('')
           : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd}</div>${body}`);
+        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${escHtml(d.label)} ${escHtml(d.wd)}</div>${body}`);
       };
       g.onmousemove = moveTT;
       g.onmouseleave = () => {
@@ -4170,57 +4521,6 @@
       g.onclick = () => {
         openDayFocus(i);
       };
-    });
-  }
-
-  function renderHourlyBars(d, tags) {
-    const W = 740, H = 196, pL = 36, pR = 12, pT = 16, pB = 26;
-    const cw = W - pL - pR, ch = H - pT - pB;
-    const sw = cw / 24, bw = Math.max(10, sw * 0.56);
-
-    let svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
-    for (const m of [0, 30, 60]) {
-      const y = pT + ch - (m / 60) * ch;
-      svg += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--hairline)"/>`;
-      svg += `<text x="${pL - 8}" y="${y + 4}" text-anchor="end" font-size="11.5" fill="var(--text-3)" class="num">${m}m</text>`;
-    }
-
-    const activeTags = state.filterTagId ? tags.filter(t => t.id === state.filterTagId) : tags;
-    for (let h = 0; h < 24; h++) {
-      const cx = pL + sw * h + sw / 2, x = cx - bw / 2;
-      const hd = d.hourly[String(h)] || {};
-      const totalM = activeTags.reduce((a, t) => a + (hd[t.id] || 0), 0);
-      const scale = totalM > 60 ? 60 / totalM : 1;
-      svg += `<g class="hr-col" data-h="${h}">`;
-      let acc = 0;
-      activeTags.forEach(t => {
-        const v = (hd[t.id] || 0) * scale;
-        if (v <= 0) return;
-        const hPx = (v / 60) * ch;
-        const y = pT + ch - ((acc + v) / 60) * ch;
-        acc += v;
-        svg += `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(2, hPx - 0.8)}" rx="2.5" fill="${tagColor(t.id)}"/>`;
-      });
-      if (h % 6 === 0) {
-        svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle" font-size="11.5" fill="var(--text-3)" class="num">${String(h).padStart(2,'0')}:00</text>`;
-      }
-      svg += `</g>`;
-    }
-    svg += `</svg>`;
-    const box = $('main-chart');
-    box.innerHTML = svg;
-    box.querySelectorAll('.hr-col').forEach(g => {
-      const h = Number(g.dataset.h);
-      g.onmouseenter = e => {
-        const hd = d.hourly[String(h)] || {};
-        const rows = tags.map(t => [t.name, hd[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
-        const hStr = `${String(h).padStart(2,'0')}:00 – ${String((h+1)%24).padStart(2,'0')}:00`;
-        const body = rows.length
-          ? rows.map(([n, v, c]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${c};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${Math.round(v)}m</span></div>`).join('')
-          : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-        showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} · ${hStr}</div>${body}`);
-      };
-      g.onmousemove = moveTT; g.onmouseleave = hideTT;
     });
   }
 
@@ -4241,7 +4541,7 @@
     let html = `<div class="dna-wrap"><div class="dna-grid"><div></div>`;
     for (let h = 0; h < 24; h++) html += `<div class="dna-h num">${h % 6 === 0 ? String(h).padStart(2, '0') : ''}</div>`;
     days.forEach((d, idx) => {
-      html += `<button class="dna-day ${idx === state.selectedDayIdx ? 'sel' : ''}" data-i="${idx}">${d.wd}</button>`;
+      html += `<button class="dna-day ${idx === state.selectedDayIdx ? 'sel' : ''}" data-i="${idx}">${escHtml(d.wd)}</button>`;
       for (let h = 0; h < 24; h++) {
         const hd = d.hourly[String(h)] || {};
         if (selTag) {
@@ -4280,15 +4580,15 @@
         if (selTag) {
           const mins = Math.round(hd[selTag.id] || 0);
           const body = mins > 0
-            ? `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${selColor};margin-right:6px"></span>${selTag.name}</span><span class="num" style="font-weight:600">${mins}m</span></div>`
-            : `<div style="color:var(--text-2);margin-top:4px">${selTag.name} · 无记录</div>`;
-          showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+            ? `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${selColor};margin-right:6px"></span>${escHtml(selTag.name)}</span><span class="num" style="font-weight:600">${mins}m</span></div>`
+            : `<div style="color:var(--text-2);margin-top:4px">${escHtml(selTag.name)} · 无记录</div>`;
+          showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${escHtml(d.label)} ${escHtml(d.wd)} · ${hStr}</div>${body}`);
         } else {
           const rows = tags.map(t => [t.name, hd[t.id] || 0, tagColor(t.id)]).filter(([, v]) => v > 0);
           const body = rows.length
             ? rows.map(([n, v, col]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-top:4px"><span><span class="dot" style="background:${col};margin-right:6px"></span>${n}</span><span class="num" style="font-weight:600">${Math.round(v)}m</span></div>`).join('')
             : `<div style="color:var(--text-2);margin-top:4px">无记录</div>`;
-          showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${d.label} ${d.wd} · ${hStr}</div>${body}`);
+          showTT(e, `<div style="font-weight:600;padding-bottom:4px;border-bottom:1px solid var(--hairline)">${escHtml(d.label)} ${escHtml(d.wd)} · ${hStr}</div>${body}`);
         }
       };
       c.onmousemove = moveTT; c.onmouseleave = hideTT;
@@ -4327,7 +4627,7 @@
 
     // Update menu button label & dot
     $('cat-menu-dot').style.background = strokeCol;
-    $('cat-menu-label').textContent = selTag ? `${selTag.name}趋势` : '全部类别趋势';
+    $('cat-menu-label').textContent = selTag ? `${escHtml(selTag.name)}趋势` : '全部类别趋势';
 
     // Populate clickable category menu popover
     const pop = $('cat-menu-pop');
@@ -4339,7 +4639,7 @@
     tags.forEach(t => {
       const m = (totals || {})[t.id] || 0;
       menuHtml += `<button type="button" class="cat-menu-item ${state.filterTagId === t.id ? 'active' : ''}" data-tid="${t.id}">
-        <span class="cat-menu-item-l"><span class="dot" style="background:${tagColor(t.id)}"></span><span>${t.name}</span></span>
+        <span class="cat-menu-item-l"><span class="dot" style="background:${tagColor(t.id)}"></span><span>${escHtml(t.name)}</span></span>
         <span class="caption num">${fmtShort(m)}</span>
       </button>`;
     });
@@ -4458,8 +4758,8 @@
           tcTxt.textContent = labelTxt;
           chG.style.display = 'block';
         }
-        showTT(e, `<div style="font-weight:600">${p.d.label} ${p.d.wd}</div>
-          <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${strokeCol};margin-right:6px"></span>${catLabel} <strong style="color:var(--text);margin-left:6px" class="num">${fmtDur(p.mins)}</strong></div>`);
+        showTT(e, `<div style="font-weight:600">${escHtml(p.d.label)} ${escHtml(p.d.wd)}</div>
+          <div style="margin-top:4px;color:var(--text-2)"><span class="dot" style="background:${safeColor(strokeCol)};margin-right:6px"></span>${escHtml(catLabel)} <strong style="color:var(--text);margin-left:6px" class="num">${fmtDur(p.mins)}</strong></div>`);
       };
       hit.onmousemove = moveTT;
       hit.onmouseleave = () => {
@@ -4570,7 +4870,7 @@
     box.querySelectorAll('.ring-outer').forEach(el => {
       const tid = el.dataset.tid;
       const t = tm[tid] || { name: '未分类' };
-      el.onmouseenter = e => showTT(e, `<div style="font-weight:600"><span class="dot" style="background:${tagColor(tid)};margin-right:6px"></span>${t.name}</div>
+      el.onmouseenter = e => showTT(e, `<div style="font-weight:600"><span class="dot" style="background:${tagColor(tid)};margin-right:6px"></span>${escHtml(t.name)}</div>
         <div style="margin-top:4px;color:var(--text-2)">占电脑用时 <strong style="color:var(--text)" class="num">${el.dataset.pct}%</strong> · <span class="num">${fmtDur(Number(el.dataset.min))}</span></div>`);
       el.onmousemove = moveTT;
       el.onmouseleave = hideTT;
@@ -4614,20 +4914,50 @@
 
     let rows = [];
     const showSpark = !activeDay && days.length > 1;
+    const filterTid = state.filterTagId;
     if (activeDay) {
-      rows = (activeDay.top_procs || []).slice();
+      rows = (activeDay.top_procs || []).map(p => {
+        if (!filterTid) return p;
+        const tmObj = p.tag_minutes;
+        if (tmObj && Object.keys(tmObj).length) {
+          const m = tmObj[filterTid] || 0;
+          return m > 0 ? { ...p, minutes: Math.round(m * 10) / 10, tag_id: filterTid } : null;
+        }
+        return p.tag_id === filterTid ? p : null;
+      }).filter(Boolean).sort((a, b) => b.minutes - a.minutes);
     } else {
       const agg = {};
       days.forEach((d, di) => (d.top_procs || []).forEach(p => {
-        if (!agg[p.name]) agg[p.name] = { name: p.name, minutes: 0, tag_id: p.tag_id, path: p.path || '', series: new Array(days.length).fill(0) };
-        agg[p.name].minutes += p.minutes;
-        agg[p.name].series[di] += p.minutes;
+        let minVal = p.minutes;
+        let rowTag = p.tag_id;
+        if (filterTid) {
+          const tmObj = p.tag_minutes;
+          if (tmObj && Object.keys(tmObj).length) {
+            minVal = tmObj[filterTid] || 0;
+            rowTag = filterTid;
+          } else if (p.tag_id !== filterTid) {
+            minVal = 0;
+          }
+          if (minVal <= 0) return;
+        }
+        if (!agg[p.name]) agg[p.name] = { name: p.name, minutes: 0, tag_id: rowTag, tagTotals: {}, path: p.path || '', series: new Array(days.length).fill(0) };
+        agg[p.name].minutes += minVal;
+        agg[p.name].series[di] += minVal;
+        if (p.tag_minutes && !filterTid) {
+          Object.entries(p.tag_minutes).forEach(([k, v]) => { agg[p.name].tagTotals[k] = (agg[p.name].tagTotals[k] || 0) + v; });
+        } else {
+          agg[p.name].tagTotals[rowTag] = (agg[p.name].tagTotals[rowTag] || 0) + minVal;
+        }
         if (!agg[p.name].path && p.path) agg[p.name].path = p.path;
       }));
-      rows = Object.values(agg).sort((a, b) => b.minutes - a.minutes);
+      rows = Object.values(agg).map(r => {
+        if (!filterTid && Object.keys(r.tagTotals).length) {
+          r.tag_id = Object.entries(r.tagTotals).sort((a, b) => b[1] - a[1])[0][0];
+        }
+        r.minutes = Math.round(r.minutes * 10) / 10;
+        return r;
+      }).sort((a, b) => b.minutes - a.minutes);
     }
-
-    if (state.filterTagId) rows = rows.filter(r => r.tag_id === state.filterTagId);
     const totalCount = rows.length;
     const toggleBtn = $('btn-toggle-all-apps');
     if (toggleBtn) {
@@ -4652,7 +4982,7 @@
         ${appIconHtml(r.name, r.path)}
         <div class="app-row-body">
           <div class="app-row-top">
-            <div class="app-name">${cleanAppTitle(r.name)}<span class="app-tag-inline">${tname}</span></div>
+            <div class="app-name">${escHtml(cleanAppTitle(r.name))}<span class="app-tag-inline">${escHtml(tname)}</span></div>
             <div style="display:flex;align-items:center;gap:14px;flex-shrink:0">
               ${spark}
               <div class="app-dur num" style="min-width:52px;text-align:right">${fmtShort(r.minutes)}</div>
@@ -4664,34 +4994,134 @@
     }).join('');
   }
 
-  function buildClearCategorySelect(item, tags) {
+  // ==================== Reusable Frosted Glass Portal Select (Zero Native <select>) ====================
+  let activeGlassBtn = null;
+  function escHtml(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function safeColor(c) {
+    const value = String(c ?? '');
+    return /^(#[0-9a-fA-F]{3,8}|var\(--[a-z0-9-]+\))$/i.test(value) ? value : '#8E8E93';
+  }
+  function closeGlassMenu() {
+    const pop = $('tg-select-pop');
+    if (pop) {
+      pop.classList.remove('open');
+      pop.setAttribute('aria-hidden', 'true');
+    }
+    if (activeGlassBtn) {
+      activeGlassBtn.setAttribute('aria-expanded', 'false');
+      activeGlassBtn = null;
+    }
+  }
+  function updateGlassBtnFace(btn, opt) {
+    if (!btn) return;
+    const valSpan = btn.querySelector('.tg-select-val');
+    if (!valSpan) return;
+    const dot = opt?.dot ? `<span class="dot" style="background:${opt.dot}"></span>` : '';
+    valSpan.innerHTML = `${dot}<span>${escHtml(opt?.label ?? '')}</span>`;
+    btn.dataset.val = opt?.value ?? '';
+    btn.classList.toggle('is-untagged', !!opt?.muted);
+  }
+  function bindGlassSelect(btn, opts, currentVal, onPick) {
+    if (!btn) return;
+    btn._tgOpts = opts || [];
+    btn._tgOnPick = onPick;
+    const picked = btn._tgOpts.find(o => !o.divider && String(o.value) === String(currentVal)) || btn._tgOpts.find(o => !o.divider);
+    if (picked) updateGlassBtnFace(btn, picked);
+    btn.onclick = e => {
+      e.stopPropagation();
+      const pop = $('tg-select-pop');
+      if (!pop) return;
+      if (activeGlassBtn === btn && pop.classList.contains('open')) {
+        closeGlassMenu();
+        return;
+      }
+      closeGlassMenu();
+      activeGlassBtn = btn;
+      btn.setAttribute('aria-expanded', 'true');
+      const cur = btn.dataset.val;
+      pop.innerHTML = btn._tgOpts.map((o, idx) => {
+        if (o.divider) return `<div class="tg-select-div"></div>`;
+        const act = String(o.value) === String(cur);
+        const dot = o.dot ? `<span class="dot" style="background:${o.dot}"></span>` : '';
+        return `<button type="button" class="tg-select-opt${act ? ' active' : ''}${o.muted ? ' muted' : ''}" data-oi="${idx}" role="option" aria-selected="${act}">
+          <span class="tg-select-opt-l">${dot}<span>${escHtml(o.label)}</span></span>
+          ${act ? '<span class="tg-select-check">✓</span>' : ''}
+        </button>`;
+      }).join('');
+      pop.style.visibility = 'hidden';
+      pop.classList.add('open');
+      pop.setAttribute('aria-hidden', 'false');
+
+      const r = btn.getBoundingClientRect();
+      const popW = Math.max(r.width, 176);
+      pop.style.minWidth = `${Math.round(popW)}px`;
+      const popH = Math.min(280, pop.scrollHeight + 4);
+      let left = r.left;
+      if (left + popW > window.innerWidth - 12) left = Math.max(12, window.innerWidth - popW - 12);
+      const spaceBelow = window.innerHeight - r.bottom - 10;
+      const top = (spaceBelow < popH && r.top > popH + 10) ? Math.max(10, r.top - popH - 6) : (r.bottom + 6);
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+      pop.style.visibility = 'visible';
+
+      pop.querySelectorAll('.tg-select-opt').forEach(optEl => {
+        optEl.onclick = async ev => {
+          ev.stopPropagation();
+          const chosen = btn._tgOpts[Number(optEl.dataset.oi)];
+          closeGlassMenu();
+          if (!chosen) return;
+          updateGlassBtnFace(btn, chosen);
+          if (btn._tgOnPick) await btn._tgOnPick(chosen.value, chosen);
+        };
+      });
+    };
+  }
+  document.querySelector('.scroll-area')?.addEventListener('scroll', closeGlassMenu, { passive: true });
+  window.addEventListener('resize', closeGlassMenu);
+
+  const BEDTIME_OPTS = [
+    { value: '-1', label: '不设限', muted: true },
+    { value: '22', label: '22:00' },
+    { value: '23', label: '23:00' },
+    { value: '24', label: '00:00' },
+    { value: '25', label: '01:00' }
+  ];
+
+  function buildCategoryOptions(item, tags) {
     const tm = tagMap();
     const isManual = !!item.manual_tag_id;
     const isPreset = !isManual && item.source === 'preset';
-    const isIgnored = item.manual_tag_id === '__ignore__';
     const curVal = isManual ? item.manual_tag_id : '__auto__';
 
     let autoLabel = '未分类';
+    let autoDot = 'var(--untagged)';
+    let autoMuted = true;
     if (isPreset && tm[item.effective_tag_id]) {
       autoLabel = `${tm[item.effective_tag_id].name} · 自动`;
+      autoDot = tm[item.effective_tag_id].color || 'var(--accent)';
+      autoMuted = false;
     } else if (item.is_browser) {
       autoLabel = '随同时打开的软件';
+      autoDot = 'var(--accent)';
+      autoMuted = false;
     }
 
-    let opts = '';
+    const opts = [];
     if (!isManual) {
-      opts += `<option value="__auto__" selected>${autoLabel}</option>`;
+      opts.push({ value: '__auto__', label: autoLabel, dot: autoDot, muted: autoMuted });
+      opts.push({ divider: true });
     }
     tags.filter(t => t.id !== 'untagged').forEach(t => {
-      opts += `<option value="${t.id}" ${curVal === t.id ? 'selected' : ''}>${t.name}</option>`;
+      opts.push({ value: t.id, label: t.name, dot: t.color || 'var(--accent)' });
     });
-    opts += `<option value="__ignore__" ${isIgnored ? 'selected' : ''}>忽略</option>`;
+    opts.push({ divider: true });
+    opts.push({ value: '__ignore__', label: '忽略', dot: 'var(--text-3)', muted: true });
     if (isManual) {
-      opts += `<option value="__auto__">恢复自动判断</option>`;
+      opts.push({ value: '__auto__', label: '恢复自动判断', muted: true });
     }
-
-    const cls = (!isManual && !isPreset) ? 'cat-select is-untagged' : 'cat-select';
-    return `<select class="${cls}" data-proc="${item.process}">${opts}</select>`;
+    return { opts, curVal };
   }
 
   function renderProcessList() {
@@ -4710,28 +5140,34 @@
       return;
     }
 
-    $('proc-list').innerHTML = list.map(item => `
+    $('proc-list').innerHTML = list.map((item, idx) => `
       <div class="proc-item">
         <div class="proc-meta">
-          <div class="app-name">${item.process}</div>
-          ${item.sample_path ? `<div class="proc-path" title="${item.sample_path}">${item.sample_path}</div>` : ''}
+          <div class="app-name">${escHtml(item.process)}</div>
+          ${item.sample_path ? `<div class="proc-path" title="${escHtml(item.sample_path)}">${escHtml(item.sample_path)}</div>` : ''}
         </div>
         <div class="proc-right">
           <span class="caption num">${fmtShort(item.total_minutes)}</span>
-          ${buildClearCategorySelect(item, tags)}
+          <button type="button" class="tg-select-btn cat-select" data-pi="${idx}" data-proc="${escHtml(item.process)}" aria-haspopup="listbox" aria-expanded="false">
+            <span class="tg-select-val"></span>
+            <svg class="tg-select-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
         </div>
       </div>
     `).join('');
 
-    $('proc-list').querySelectorAll('.cat-select').forEach(sel => {
-      sel.onchange = async () => {
+    $('proc-list').querySelectorAll('.cat-select').forEach(btn => {
+      const item = list[Number(btn.dataset.pi)];
+      if (!item) return;
+      const { opts, curVal } = buildCategoryOptions(item, tags);
+      bindGlassSelect(btn, opts, curVal, async val => {
         await api('/api/rules/manual', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ process: sel.dataset.proc, tag_id: sel.value })
+          body: JSON.stringify({ process: item.process, tag_id: val })
         });
         toast('已更新分类');
         await loadAll();
-      };
+      });
     });
   }
 
@@ -4740,21 +5176,23 @@
     const ranked = tags.filter(t => t.id !== 'untagged');
     $('prio-list').innerHTML = ranked.map((t, idx) => {
       const openPal = state.editingColorTagId === t.id;
+      const tidEsc = escHtml(t.id);
+      const tcolSafe = safeColor(t.color || '#0A84FF');
       const swatches = openPal ? `<div class="prio-palette">
-        ${PALETTE.map(c => `<button type="button" class="c-dot ${c.toLowerCase() === (t.color || '').toLowerCase() ? 'picked' : ''}" data-tid="${t.id}" data-c="${c}" style="background:${c}"></button>`).join('')}
-        <input type="color" class="c-custom" data-tid="${t.id}" value="${t.color || '#0A84FF'}" title="自定义颜色" />
+        ${PALETTE.map(c => `<button type="button" class="c-dot ${c.toLowerCase() === (t.color || '').toLowerCase() ? 'picked' : ''}" data-tid="${tidEsc}" data-c="${c}" style="background:${c}"></button>`).join('')}
+        <input type="color" class="c-custom" data-tid="${tidEsc}" value="${/^#[0-9a-fA-F]{6}$/.test(tcolSafe) ? tcolSafe : '#0A84FF'}" title="自定义颜色" />
       </div>` : '';
       return `<div class="prio-row">
         <div class="prio-main">
           <div class="prio-left">
             <span class="prio-idx num">${idx + 1}</span>
-            <button type="button" class="prio-color-btn" data-tid="${t.id}" style="background:${t.color}" title="修改颜色"></button>
-            <input type="text" class="prio-name-input" data-tid="${t.id}" data-orig="${t.name.replace(/"/g, '&quot;')}" value="${t.name.replace(/"/g, '&quot;')}" title="点击修改名称" />
+            <button type="button" class="prio-color-btn" data-tid="${tidEsc}" style="background:${tcolSafe}" title="修改颜色"></button>
+            <input type="text" class="prio-name-input" data-tid="${tidEsc}" data-orig="${escHtml(t.name)}" value="${escHtml(t.name)}" title="点击修改名称" />
           </div>
           <div style="display:flex;align-items:center;gap:2px;flex-shrink:0">
             <button class="icon-btn mv" data-i="${idx}" data-d="-1" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
             <button class="icon-btn mv" data-i="${idx}" data-d="1" ${idx === ranked.length - 1 ? 'disabled' : ''} title="下移">↓</button>
-            ${!t.builtin ? `<button class="icon-btn del td" data-id="${t.id}" title="删除">✕</button>` : ''}
+            ${!t.builtin ? `<button class="icon-btn del td" data-id="${tidEsc}" title="删除">✕</button>` : ''}
           </div>
         </div>
         ${swatches}
@@ -4816,13 +5254,16 @@
 
   function renderPathModal() {
     const tags = state.config.tags || [], tm = tagMap();
-    $('pr-tag').innerHTML = tags.filter(t => t.id !== 'untagged').map(t => `<option value="${t.id}">${t.name}</option>`).join('') + `<option value="__ignore__">忽略</option>`;
+    const prOpts = tags.filter(t => t.id !== 'untagged').map(t => ({ value: t.id, label: t.name, dot: t.color || 'var(--accent)' }));
+    prOpts.push({ divider: true }, { value: '__ignore__', label: '忽略', dot: 'var(--text-3)', muted: true });
+    const prevPrVal = $('pr-tag').dataset.val || prOpts[0]?.value || '';
+    bindGlassSelect($('pr-tag'), prOpts, prevPrVal, null);
     const rules = state.config.path_rules || [];
     if (!rules.length) { $('pr-list').innerHTML = `<div class="caption">暂无路径规则</div>`; return; }
     $('pr-list').innerHTML = rules.map(r => `
       <div class="prio-row">
-        <div class="caption" style="color:var(--text)">${r.process_contains} · 路径含「${r.path_contains || '*'}」 → ${tm[r.tag_id]?.name || r.tag_id}</div>
-        <button class="icon-btn del pr-del" data-id="${r.id}">✕</button>
+        <div class="caption" style="color:var(--text)">${escHtml(r.process_contains)} · 路径含「${escHtml(r.path_contains || '*')}」 → ${escHtml(tm[r.tag_id]?.name || r.tag_id)}</div>
+        <button class="icon-btn del pr-del" data-id="${escHtml(r.id)}">✕</button>
       </div>
     `).join('');
     $('pr-list').querySelectorAll('.pr-del').forEach(b => b.onclick = async () => {
@@ -4831,20 +5272,30 @@
     });
   }
 
+  function syncSegActive(segId, val) {
+    document.querySelectorAll(`#${segId} button`).forEach(b => {
+      b.classList.toggle('active', b.dataset.val === val);
+    });
+  }
+
   async function renderSettings() {
     const c = state.config; if (!c) return;
-    $('set-theme').value = (c.theme === 'light' || c.theme === 'system') ? c.theme : 'dark';
+    const themeVal = (c.theme === 'light' || c.theme === 'system') ? c.theme : 'dark';
+    syncSegActive('set-theme-seg', themeVal);
+    const skinVal = c.ui_skin === 'endfield' ? 'endfield' : 'classic';
+    syncSegActive('set-skin-seg', skinVal);
     $('set-ambient-bg').checked = c.ambient_clock_bg !== false;
     $('set-autostart').checked = !!c.auto_start;
     $('set-close-tray').checked = c.close_to_tray !== false;
     $('set-autoarchive').checked = !!c.auto_archive_weekly;
     $('set-presets').checked = !!c.use_builtin_presets;
-    $('set-override-mode').value = c.parallel_override_mode || (c.browser_context_override ? 'browser' : 'off');
+    const overrideVal = c.parallel_override_mode || (c.browser_context_override ? 'browser' : 'off');
+    syncSegActive('set-override-seg', overrideVal);
     $('set-lifecycle').checked = !!c.enable_lifecycle_monitor;
     $('set-mcp-write').checked = !!c.mcp_allow_write;
     $('lifecycle-panel').style.display = c.enable_lifecycle_monitor ? 'block' : 'none';
     $('set-update-repo').value = c.update_repo || '';
-    $('about-ver').textContent = 'v' + (state.status?.version || '0.3.0');
+    $('about-ver').textContent = 'v' + (state.status?.version || '0.5.0');
     $('set-idle-min').value = Math.round((c.idle_threshold_seconds || 300) / 60);
     $('set-poll-sec').value = c.poll_interval_seconds || 5;
     $('data-dir-path').textContent = state.status?.data_dir || '';
@@ -4854,8 +5305,14 @@
       renderLifecycleList();
       try {
         const running = await api('/api/running-processes');
-        $('lc-running-pick').innerHTML = `<option value="">从当前打开的软件选择...</option>` +
-          running.map(r => `<option value="${r}">${cleanAppTitle(r)} (${r})</option>`).join('');
+        const lcOpts = [{ value: '', label: '从当前打开的软件选择...', muted: true }].concat(
+          running.map(r => ({ value: r, label: `${cleanAppTitle(r)} (${r})` }))
+        );
+        bindGlassSelect($('lc-running-pick'), lcOpts, '', val => {
+          if (!val) return;
+          $('lc-proc').value = val;
+          if (!$('lc-alias').value.trim()) $('lc-alias').value = cleanAppTitle(val);
+        });
       } catch {}
     }
   }
@@ -4872,11 +5329,11 @@
       return `<div class="watch-row">
         <div style="display:flex;align-items:center;gap:8px;min-width:0">
           <span class="dot" style="background:${live ? 'var(--success)' : 'var(--text-3)'}"></span>
-          <span style="font-size:13px;font-weight:500">${r.alias || cleanAppTitle(r.process)}</span>
-          <span class="caption num">${r.process}</span>
+          <span style="font-size:13px;font-weight:500">${escHtml(r.alias || cleanAppTitle(r.process))}</span>
+          <span class="caption num">${escHtml(r.process)}</span>
           ${live ? `<span class="caption" style="color:var(--success)">运行中</span>` : ''}
         </div>
-        <button class="icon-btn del lc-del" data-id="${r.id}" title="移除">✕</button>
+        <button class="icon-btn del lc-del" data-id="${escHtml(r.id)}" title="移除">✕</button>
       </div>`;
     }).join('');
     $('lc-list').querySelectorAll('.lc-del').forEach(b => b.onclick = async () => {
@@ -4897,8 +5354,10 @@
 
   // Collapsible sidebar toggle + persistent state + Ctrl+B / Ctrl+\ shortcut
   function setSidebarCollapsed(collapsed) {
-    $('sidebar').classList.toggle('collapsed', !!collapsed);
-    try { localStorage.setItem('tg_side_collapsed', collapsed ? '1' : '0'); } catch {}
+    const isCol = !!collapsed;
+    $('sidebar').classList.toggle('collapsed', isCol);
+    document.querySelector('.shell')?.classList.toggle('side-collapsed', isCol);
+    try { localStorage.setItem('tg_side_collapsed', isCol ? '1' : '0'); } catch {}
   }
   try {
     if (localStorage.getItem('tg_side_collapsed') === '1') setSidebarCollapsed(true);
@@ -4926,7 +5385,7 @@
     // Extract [startYmd, endYmd] from subtitle or created_at
     const m = (r.subtitle || '').match(/(\d{4}-\d{2}-\d{2})\s*至\s*(\d{4}-\d{2}-\d{2})/);
     if (m) return [m[1], m[2]];
-    const single = (r.subtitle || r.created_at || r.id || '').match(/(\d{4}-\d{2}-\d{2})/);
+    const single = [r.subtitle, r.created_at, r.id].map(value => (value || '').match(/(\d{4}-\d{2}-\d{2})/)).find(Boolean);
     if (single) return [single[1], single[1]];
     return ['', ''];
   }
@@ -5078,6 +5537,7 @@
 
     const isOpen = !!state.activeReportId;
     desk.classList.toggle('reader-open', isOpen);
+    $('page-reports')?.classList.toggle('reader-wide', isOpen);
 
     if (!filtered.length) {
       grid.innerHTML = `<div class="card" style="grid-column:1/-1;text-align:center;padding:38px 20px">
@@ -5093,7 +5553,7 @@
       grid.innerHTML = filtered.map(r => {
         const tk = reportTypeKey(r.range);
         const act = r.id === state.activeReportId ? 'active' : '';
-        return `<div class="rp-card ${act}" data-id="${r.id}">
+        return `<div class="rp-card ${act}" data-id="${escHtml(r.id)}">
           <div class="rp-card-top">
             <span class="rp-tag t-${tk}">${reportTypeLabel(tk)}</span>
             <div style="display:flex;align-items:center;gap:6px">
@@ -5102,12 +5562,12 @@
                 ${r.has_md ? '<span class="rp-badge">MD</span>' : ''}
               </div>
               <div class="rp-card-actions">
-                <button class="rp-mini-btn rp-open-dir" data-id="${r.id}" title="打开所在文件夹">↗</button>
-                <button class="rp-mini-btn del rp-del" data-id="${r.id}" title="删除这份报告">✕</button>
+                <button class="rp-mini-btn rp-open-dir" data-id="${escHtml(r.id)}" title="打开所在文件夹">↗</button>
+                <button class="rp-mini-btn del rp-del" data-id="${escHtml(r.id)}" title="删除这份报告">✕</button>
               </div>
             </div>
           </div>
-          <div class="rp-card-title">${r.title || r.id}</div>
+          <div class="rp-card-title">${escHtml(r.title || r.id)}</div>
           <div class="rp-card-meta num">
             <span>日均 ${fmtShort(r.daily_avg_minutes)} · 累计 ${fmtShort(r.total_minutes)}</span>
             <span>${(r.created_at || '').slice(5)}</span>
@@ -5264,7 +5724,8 @@
     const g = state.config?.rhythm_goals || {};
     $('goal-focus-h').value = g.daily_focus_hours || 0;
     $('goal-play-h').value = g.daily_play_cap_hours || 0;
-    $('goal-bed-h').value = String(typeof g.target_bedtime_hour === 'number' ? g.target_bedtime_hour : -1);
+    const bedVal = String(typeof g.target_bedtime_hour === 'number' ? g.target_bedtime_hour : -1);
+    bindGlassSelect($('goal-bed-h'), BEDTIME_OPTS, bedVal, null);
     $('modal-notes-goals').classList.add('open');
   }
 
@@ -5273,6 +5734,7 @@
       e.preventDefault();
       setSidebarCollapsed(!$('sidebar').classList.contains('collapsed'));
     } else if (e.key === 'Escape') {
+      if (activeGlassBtn) { closeGlassMenu(); return; }
       const anyModal = document.querySelector('.modal-backdrop.open');
       if (anyModal) closeModals();
       else if (state.tab === 'reports' && state.activeReportId) closeReportPdf();
@@ -5297,6 +5759,7 @@
     $('week-filter-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
   };
   document.addEventListener('click', () => {
+    closeGlassMenu();
     const pop = $('cat-menu-pop');
     if (pop) pop.classList.remove('open');
     const wp = $('week-filter-pop');
@@ -5367,7 +5830,7 @@
       rhythm_goals: {
         daily_focus_hours: Math.max(0, Number($('goal-focus-h').value) || 0),
         daily_play_cap_hours: Math.max(0, Number($('goal-play-h').value) || 0),
-        target_bedtime_hour: Number($('goal-bed-h').value)
+        target_bedtime_hour: Number($('goal-bed-h').dataset.val ?? -1)
       }
     }, '已静默保存个人节律基线');
     closeModals();
@@ -5425,7 +5888,7 @@
   $('btn-add-pr').onclick = async () => {
     const p = $('pr-proc').value.trim();
     if (!p) return;
-    await api('/api/rules/path', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ process_contains: p, path_contains: $('pr-path').value.trim(), alias: $('pr-alias').value.trim(), tag_id: $('pr-tag').value }) });
+    await api('/api/rules/path', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ process_contains: p, path_contains: $('pr-path').value.trim(), alias: $('pr-alias').value.trim(), tag_id: $('pr-tag').dataset.val || '' }) });
     $('pr-proc').value = ''; $('pr-path').value = ''; $('pr-alias').value = ''; toast('已添加路径规则'); await loadAll();
   };
 
@@ -5435,10 +5898,43 @@
   });
   $('proc-search').oninput = e => { state.procSearch = e.target.value; renderProcessList(); };
 
-  $('set-theme').onchange = e => savePatch({ theme: e.target.value });
+  document.querySelectorAll('#set-theme-seg button').forEach(b => b.onclick = () => {
+    syncSegActive('set-theme-seg', b.dataset.val);
+    savePatch({ theme: b.dataset.val });
+  });
+  function switchSkin(skin) {
+    const root = document.documentElement;
+    const hud = window.CircaTaktHud;
+    const apply = () => {
+      const prevSkin = root.dataset.skin;
+      root.dataset.skin = skin;
+      if (state.config) state.config.ui_skin = skin;
+      syncSegActive('set-skin-seg', skin);
+      postHost({ cmd: 'theme', value: root.dataset.theme, skin });
+      if (state.report) renderOverview();
+      const seq = hud?.nextSkinSave?.() ?? 1;
+      api('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ui_skin: skin }) })
+        .then(cfg => { if (!hud || hud.skinSaveSeq() === seq) state.config = cfg; })
+        .catch(() => {
+          if (hud && hud.skinSaveSeq() !== seq) return;
+          root.dataset.skin = prevSkin;
+          if (state.config) state.config.ui_skin = prevSkin;
+          syncSegActive('set-skin-seg', prevSkin);
+          postHost({ cmd: 'theme', value: root.dataset.theme, skin: prevSkin });
+          if (state.report) renderOverview();
+          toast('界面风格保存失败，请重试');
+        });
+    };
+    if (!hud) return apply();
+    hud.transition(apply, { force: true, skip: skin === root.dataset.skin, direction: skin === 'endfield' ? 1 : -1, key: 'skin:' + skin });
+  }
+  document.querySelectorAll('#set-skin-seg button').forEach(b => b.onclick = () => switchSkin(b.dataset.val));
   if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', e => {
       if (state.config?.theme === 'system') {
+        const nextTheme = e.matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = nextTheme;
+        postHost({ cmd: 'theme', value: nextTheme, skin: document.documentElement.dataset.skin });
         renderChrome();
         if (state.tab === 'overview' && state.report) renderOverview();
       }
@@ -5449,14 +5945,12 @@
   $('set-close-tray').onchange = e => savePatch({ close_to_tray: e.target.checked });
   $('set-autoarchive').onchange = e => savePatch({ auto_archive_weekly: e.target.checked });
   $('set-presets').onchange = e => savePatch({ use_builtin_presets: e.target.checked });
-  $('set-override-mode').onchange = e => savePatch({ parallel_override_mode: e.target.value });
+  document.querySelectorAll('#set-override-seg button').forEach(b => b.onclick = () => {
+    syncSegActive('set-override-seg', b.dataset.val);
+    savePatch({ parallel_override_mode: b.dataset.val });
+  });
   $('set-lifecycle').onchange = e => savePatch({ enable_lifecycle_monitor: e.target.checked }, e.target.checked ? '已开启后台程序开关监控' : '已关闭后台程序开关监控');
   $('set-mcp-write').onchange = e => savePatch({ mcp_allow_write: e.target.checked }, e.target.checked ? '已允许 MCP 修改分类规则（仍需两步确认）' : '已切换回 MCP 默认只读模式');
-  $('lc-running-pick').onchange = e => {
-    if (!e.target.value) return;
-    $('lc-proc').value = e.target.value;
-    if (!$('lc-alias').value.trim()) $('lc-alias').value = cleanAppTitle(e.target.value);
-  };
   $('btn-add-lc').onclick = async () => {
     const proc = $('lc-proc').value.trim();
     if (!proc) return;
@@ -5464,7 +5958,8 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ process: proc, alias: $('lc-alias').value.trim() })
     });
-    $('lc-proc').value = ''; $('lc-alias').value = ''; $('lc-running-pick').value = '';
+    $('lc-proc').value = ''; $('lc-alias').value = '';
+    updateGlassBtnFace($('lc-running-pick'), { value: '', label: '从当前打开的软件选择...', muted: true });
     toast('已添加后台监控程序');
     await loadAll();
   };

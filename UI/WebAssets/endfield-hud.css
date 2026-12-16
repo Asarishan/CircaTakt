@@ -1,0 +1,424 @@
+/* CircaTakt · industrial workspace. Share the refresh colors with the temporary shutter. */
+:root[data-skin="endfield"],
+#hud-shutter-overlay {
+  --surface: #16171A;
+  --surface-2: #222427;
+  --ef-guide: #D8E1E5;
+  --ef-yellow: #F4E632;
+  --ef-edge: var(--ef-yellow);
+}
+:root[data-skin="endfield"] {
+  color-scheme: dark;
+  --bg: #111111;
+  --sidebar: rgba(24, 25, 26, .88);
+  --surface-hover: #313335;
+  --hairline: rgba(211, 212, 207, .11);
+  --hairline-strong: rgba(211, 212, 207, .23);
+  --text: #F2F3EE;
+  --text-2: #A3A59E;
+  --text-3: #93968F;
+  --ef-steel: #72746E;
+  --ef-ink: #121212;
+  --ef-plate: #D3D4CF;
+  --ef-plate-lo: #B3B4AF;
+  --ef-panel: rgba(22, 23, 26, .84);
+  --ef-popup: rgba(29, 30, 32, .97);
+  --ef-dot: rgba(220, 228, 227, .09);
+  --ef-key: var(--ef-yellow);
+  --ef-cta: #393613;
+  --ef-cta-text: var(--ef-yellow);
+  --accent: var(--ef-yellow);
+  --accent-fg: var(--ef-ink);
+  --nav-active-bg: rgba(244, 230, 50, .105);
+  --heat-empty: #262829;
+  --bar-rail: rgba(215, 220, 224, .075);
+  --dial-rim-track: rgba(206, 215, 220, .11);
+  --dial-rim-elapsed: rgba(206, 215, 220, .17);
+  --dial-hand-hi: #E3EEF0;
+  --dial-hand-lo: #98A6AA;
+  --dial-pivot-hi: #52595B;
+  --dial-pivot-lo: #202224;
+  --ef-stack: inset 0 1px var(--hairline), 2px 2px var(--bg), 3px 3px var(--hairline-strong);
+  --ef-cut: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+  --ef-mono: "Cascadia Mono", Consolas, monospace;
+}
+
+:root[data-skin="endfield"][data-theme="light"],
+#hud-shutter-overlay[data-theme="light"] {
+  --surface: #F6F7F3;
+  --surface-2: #E4E6E0;
+  --ef-guide: #364548;
+  --ef-edge: #B59100;
+}
+:root[data-skin="endfield"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #E9EAE4;
+  --sidebar: rgba(222, 224, 217, .88);
+  --surface-hover: #D8DBD4;
+  --hairline: rgba(32, 39, 40, .12);
+  --hairline-strong: rgba(32, 39, 40, .26);
+  --text: #141517;
+  --text-2: #494E4C;
+  --text-3: #595E5B;
+  --ef-panel: rgba(246, 247, 243, .84);
+  --ef-popup: rgba(250, 251, 247, .97);
+  --ef-dot: rgba(32, 39, 40, .095);
+  --ef-key: #C9A700;
+  --ef-cta: #F3DF70;
+  --ef-cta-text: var(--ef-ink);
+  --accent: #705B00;
+  --nav-active-bg: rgba(201, 167, 0, .16);
+  --heat-empty: #DFE2DC;
+  --bar-rail: rgba(35, 42, 40, .065);
+  --dial-rim-track: rgba(36, 45, 48, .09);
+  --dial-rim-elapsed: rgba(36, 45, 48, .14);
+  --dial-hand-hi: #40565D;
+  --dial-hand-lo: #243439;
+  --dial-pivot-hi: #FAFBF8;
+  --dial-pivot-lo: #B3BCBA;
+}
+
+/* Shell. Keep the drag surface and the collapsed rail's tooltips unobstructed. */
+:root[data-skin="endfield"] .main-col {
+  background: radial-gradient(circle, var(--ef-dot) .85px, transparent 1.15px) 0 0 / 22px 22px var(--bg);
+}
+:root[data-skin="endfield"] .main-ambient-veil {
+  background: radial-gradient(ellipse, transparent 32%, color-mix(in srgb, var(--bg) 28%, transparent));
+}
+:root[data-skin="endfield"] .sidebar {
+  background: var(--sidebar);
+  border-color: var(--hairline-strong);
+  backdrop-filter: blur(15px);
+  box-shadow: inset -3px 0 var(--sidebar), inset -4px 0 var(--hairline);
+}
+:root[data-skin="endfield"] .brand-name { letter-spacing: .045em; }
+:root[data-skin="endfield"] .nav-item { border-radius: 3px; isolation: isolate; }
+:root[data-skin="endfield"] .nav-item:hover { background: var(--surface-hover); }
+:root[data-skin="endfield"] .nav-item.active { background: transparent; color: var(--text); }
+:root[data-skin="endfield"] .nav-item.active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--nav-active-bg), var(--hairline));
+  border-left: 3px solid var(--ef-key);
+  clip-path: var(--ef-cut);
+}
+:root[data-skin="endfield"] #nav-badge {
+  border-radius: 1px;
+  background: #FF753B;
+  color: var(--ef-ink);
+  clip-path: polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px);
+  font-family: var(--ef-mono);
+}
+:root[data-skin="endfield"] .collapsed #nav-badge { clip-path: none; transform: rotate(45deg); }
+:root[data-skin="endfield"] .side-foot {
+  background: linear-gradient(115deg, var(--hairline), transparent 66%), var(--surface);
+  border-color: var(--hairline-strong);
+  box-shadow: inset 0 3px var(--surface), inset 0 4px var(--hairline);
+}
+:root[data-skin="endfield"] .rec-label { color: var(--text); letter-spacing: .08em; }
+:root[data-skin="endfield"] .rec-dot { border-radius: 1px; transform: rotate(45deg); }
+:root[data-skin="endfield"] .topbar { background: linear-gradient(var(--ef-panel), transparent); }
+
+:root[data-skin="endfield"] #page-overview { --ef-index: "01"; }
+:root[data-skin="endfield"] #page-reports { --ef-index: "02"; }
+:root[data-skin="endfield"] #page-apps { --ef-index: "03"; }
+:root[data-skin="endfield"] #page-settings { --ef-index: "04"; }
+:root[data-skin="endfield"] .page-title::before {
+  content: var(--ef-index);
+  display: inline-block;
+  vertical-align: middle;
+  margin: -3px 10px 0 0;
+  padding: 3px 9px 3px 6px;
+  font: 700 13px/1.15 var(--ef-mono);
+  color: var(--ef-ink);
+  background: linear-gradient(var(--ef-plate), var(--ef-plate-lo));
+  clip-path: var(--ef-cut);
+  pointer-events: none;
+}
+
+/* Offset outlines use paint only. No clipping or transforms on charts, popups or PDF. */
+:root[data-skin="endfield"] #main-col :is(.card:not(.today-stage-card), .set-card, .split-right,
+    .day-clock-drawer, .rp-card, .rp-reader, .agent-hint-strip) {
+  background: var(--ef-panel);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 5px;
+  box-shadow: var(--ef-stack);
+}
+:root[data-skin="endfield"] #main-col .split-right:hover { border-color: var(--ef-steel); }
+:root[data-skin="endfield"] :is(.modal, .tg-select-pop, .week-filter-pop, .rp-cal-pop, .cat-menu-pop) {
+  background: var(--ef-popup);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 5px;
+  backdrop-filter: blur(14px);
+  box-shadow: var(--ef-stack), var(--shadow-pop);
+}
+:root[data-skin="endfield"] :is(.rail-tip, .side-toggle, .side-foot-compact, .week-filter-item,
+    .tg-select-opt, .cat-menu-item, .cat-menu-btn, .day-drawer-close, .day-drawer-cat-row,
+    .cat-stat, .dock-row, .dock-panel-action, .dock-cat-badge, .month-tile, .hero-clear-btn,
+    .prio-row, .watch-row, .ver-pill, .rp-mini-btn, .rp-cal-nav button, .btn-text, .icon-btn,
+    .clock-return-hint, #tooltip, #toast) { border-radius: 3px; }
+:root[data-skin="endfield"] :is(.ribbon, .dna-cell, .bar-track, .bar-fill, .dock-short-track,
+    .dock-short-fill, .dock-full-track, .dock-full-fill) { border-radius: 2px; }
+:root[data-skin="endfield"] :is(.card-title, .dock-panel-title, .rp-reader-title) { letter-spacing: .035em; }
+:root[data-skin="endfield"] .card-title::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 11px;
+  margin-right: 7px;
+  background: repeating-linear-gradient(115deg, var(--ef-steel) 0 2px, transparent 2px 4px);
+  pointer-events: none;
+}
+:root[data-skin="endfield"] .dial-guides path { stroke: var(--ef-guide); stroke-opacity: .52; }
+:root[data-skin="endfield"] .dial-svg polygon[fill="none"] { stroke: var(--ef-guide); }
+:root[data-skin="endfield"] #dialSweepHead line { stroke: var(--ef-guide); }
+:root[data-skin="endfield"] #dialSweepHead circle { fill: var(--ef-guide); }
+:root[data-skin="endfield"] :is(.bg-pill, .code-box) {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--hairline-strong);
+  border-radius: 4px;
+}
+
+/* Neutral aggregate series leave the category colours and selection accents distinct. */
+:root[data-skin="endfield"] :is(#focus-chart, #cat-menu-dot) { --accent: var(--ef-guide); }
+
+:root[data-skin="endfield"] #tc-pill-bg { fill: var(--text); }
+:root[data-skin="endfield"] #tc-pill-txt { fill: var(--bg); }
+
+/* Shared controls. Keep the original switch's spring, pressed width and travel. */
+:root[data-skin="endfield"] .seg {
+  border-radius: 4px;
+  border-color: var(--hairline-strong);
+  background: var(--surface-2);
+}
+:root[data-skin="endfield"] .seg button {
+  border-radius: 2px;
+  transition: color 180ms var(--ease-snap), background-color 180ms var(--ease-snap),
+              transform 180ms var(--ease-snap);
+}
+:root[data-skin="endfield"] .seg button:hover { background: var(--surface-hover); }
+:root[data-skin="endfield"] .seg button.active {
+  color: var(--ef-ink);
+  background: var(--ef-key);
+  box-shadow: inset 0 1px rgba(255,255,255,.25);
+}
+:root[data-skin="endfield"] :is(.btn, .tg-select-btn, .week-filter-btn, select,
+    input[type="text"], input[type="number"], textarea) {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 4px;
+}
+:root[data-skin="endfield"] :is(.btn, .tg-select-btn, .week-filter-btn, select,
+    input[type="text"], input[type="number"], textarea):hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--ef-steel);
+}
+:root[data-skin="endfield"] :is(.week-filter-btn.has-week, .tg-select-btn[aria-expanded="true"],
+    .week-filter-btn[aria-expanded="true"]) {
+  background: var(--nav-active-bg);
+  color: var(--accent);
+  border-color: var(--ef-edge);
+}
+:root[data-skin="endfield"] .btn:is(.btn-summary, .btn-accent) {
+  background: var(--ef-cta);
+  color: var(--ef-cta-text);
+  border-color: var(--ef-edge);
+  font-weight: 600;
+}
+:root[data-skin="endfield"] .btn:is(.btn-summary, .btn-accent):hover:not(:disabled) {
+  background: var(--ef-yellow);
+  color: var(--ef-ink);
+  opacity: 1;
+}
+:root[data-skin="endfield"] :is(button, a, input, textarea, select, summary):focus-visible,
+:root[data-skin="endfield"] .switch:has(input:focus-visible) .switch-track {
+  outline: 2px solid var(--ef-edge);
+  outline-offset: 2px;
+}
+:root[data-skin="endfield"] .switch-track {
+  border-radius: 5px;
+  background: var(--surface-hover);
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
+}
+:root[data-skin="endfield"] .switch-track::after { border-radius: 4px; background: var(--text-2); }
+:root[data-skin="endfield"] .switch input:checked + .switch-track { background: var(--ef-key); }
+:root[data-skin="endfield"] .switch input:checked + .switch-track::after { background: var(--ef-ink); }
+
+/* Reports. Index only the filtered cards, leaving the reader's viewport untouched. */
+:root[data-skin="endfield"] .rp-grid { counter-reset: dossier; }
+:root[data-skin="endfield"] .rp-card { counter-increment: dossier; }
+:root[data-skin="endfield"] #main-col .rp-card:is(:hover, .active) {
+  border-color: var(--ef-edge);
+  background: linear-gradient(var(--nav-active-bg), transparent), var(--surface);
+}
+:root[data-skin="endfield"] .rp-card .rp-tag {
+  white-space: nowrap;
+  background: var(--ef-plate);
+  color: var(--ef-ink);
+  border-radius: 1px;
+  padding-right: 10px;
+  clip-path: var(--ef-cut);
+}
+:root[data-skin="endfield"] .rp-tag::before {
+  content: counter(dossier, decimal-leading-zero) " / ";
+  font: 600 11px var(--ef-mono);
+}
+:root[data-skin="endfield"] .reader-open .rp-tag::before { content: none; }
+:root[data-skin="endfield"] .rp-badge {
+  background: var(--surface-2);
+  border-color: var(--hairline-strong);
+  border-radius: 2px;
+  font-family: var(--ef-mono);
+}
+:root[data-skin="endfield"] .rp-cal-cell.is-today { outline-color: var(--ef-edge); color: var(--accent); }
+:root[data-skin="endfield"] .rp-cal-cell.span-mid { background: var(--nav-active-bg); }
+:root[data-skin="endfield"] .rp-cal-cell:is(.span-start, .span-end, .span-one) {
+  background: var(--ef-plate-lo);
+  color: var(--ef-ink);
+  border-radius: 3px;
+}
+:root[data-skin="endfield"] .rp-cal-cell.span-pick {
+  background: var(--ef-key) !important;
+  color: var(--ef-ink) !important;
+  border-radius: 3px !important;
+}
+
+/* Software classification and preferences. */
+:root[data-skin="endfield"] .agent-hint-dot {
+  background: var(--ef-edge);
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+:root[data-skin="endfield"] #proc-search { border-left: 3px solid var(--ef-steel); }
+:root[data-skin="endfield"] #proc-search:focus { border-left-color: var(--ef-key); }
+:root[data-skin="endfield"] input::placeholder { color: var(--text-3); }
+:root[data-skin="endfield"] :is(.proc-item, .app-row, .set-row):hover {
+  background: linear-gradient(90deg, transparent, var(--bar-rail) 12%, var(--bar-rail) 88%, transparent);
+}
+:root[data-skin="endfield"] :is(.tg-select-opt, .week-filter-item, .cat-menu-item).active {
+  box-shadow: inset 2px 0 var(--ef-edge);
+  color: var(--accent);
+}
+:root[data-skin="endfield"] .set-group-title { color: var(--text); letter-spacing: .06em; }
+:root[data-skin="endfield"] .set-group-title::before {
+  content: "// ";
+  color: var(--accent);
+  font: 700 13px var(--ef-mono);
+}
+:root[data-skin="endfield"] .set-row { align-items: center; }
+:root[data-skin="endfield"] .set-row :is(.seg, .btn, .switch) { flex-shrink: 0; }
+:root[data-skin="endfield"] .set-row input[type="number"] { font-variant-numeric: tabular-nums; }
+
+/* The carrier and tilt plane stay unflattened. Only the SVG strokes cast light. */
+:root[data-skin="endfield"] #main-col .today-split .split-right {
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  backdrop-filter: blur(9px) saturate(120%);
+  position: relative;
+  z-index: 8;
+}
+:root[data-skin="endfield"] #main-col .today-split.apps-expanded .split-right {
+  background: color-mix(in srgb, var(--surface) 66%, transparent);
+}
+:root[data-skin="endfield"] .dial-orbit-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root[data-skin="endfield"] .dial-svg { z-index: auto; transform: translateZ(0); }
+:root[data-skin="endfield"] .dial-orbit-index { transform: translateZ(7px); }
+:root[data-skin="endfield"] .dial-orbit-mid { transform: translateZ(20px); color: #E6ECEF; }
+:root[data-skin="endfield"] .dial-orbit-high { transform: translateZ(34px); color: #F4F7F8; }
+:root[data-skin="endfield"] .today-split.apps-expanded .dial-orbit-mid { transform: translateZ(10px); opacity: .45; }
+:root[data-skin="endfield"] .today-split.apps-expanded .dial-orbit-high { transform: translateZ(16px); opacity: .22; }
+:root[data-skin="endfield"] .today-split.apps-expanded .dial-orbit-index { transform: translateZ(4px); opacity: .55; }
+:root[data-skin="endfield"][data-theme="light"] .dial-orbit-mid { color: #3D4950; }
+:root[data-skin="endfield"][data-theme="light"] .dial-orbit-high { color: #242E34; }
+:root[data-skin="endfield"] .day-drawer-clock { min-width: 0; overflow: visible; }
+:root[data-skin="endfield"] .day-drawer-clock .dial-motion-carrier {
+  width: min(282px, calc(100% - 24px));
+  height: auto;
+  aspect-ratio: 1;
+}
+:root[data-skin="endfield"] .day-drawer-clock .dial-orbit-index { transform: translateZ(5px); }
+:root[data-skin="endfield"] .day-drawer-clock .dial-orbit-mid { transform: translateZ(13px); }
+:root[data-skin="endfield"] .day-drawer-clock .dial-orbit-high { transform: translateZ(22px); }
+:root[data-skin="endfield"] .day-drawer-head { z-index: 10; }
+:root[data-skin="endfield"] .day-drawer-cats { position: relative; z-index: 6; }
+@media (max-width: 960px) {
+  :root[data-skin="endfield"] .day-drawer-cats { width: 152px; }
+  :root[data-skin="endfield"] .hero-body-focus-hourly .day-drawer-cats { width: 168px; }
+}
+:root[data-skin="endfield"] .dial-orbit-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+}
+:root[data-skin="endfield"] .ef-orbit-glow { stroke-opacity: .125; }
+:root[data-skin="endfield"] .ef-orbit-core { stroke: #FFFFFF; stroke-opacity: .62; }
+:root[data-skin="endfield"] .ef-orbit-shadow { stroke: #000; stroke-opacity: .42; }
+:root[data-skin="endfield"][data-theme="light"] .ef-orbit-glow { stroke-opacity: .11; }
+:root[data-skin="endfield"][data-theme="light"] .ef-orbit-core { stroke: #F8FAF7; stroke-opacity: .34; }
+:root[data-skin="endfield"][data-theme="light"] .ef-orbit-shadow { stroke: #1B252A; stroke-opacity: .17; }
+:root[data-skin="endfield"] .dial-orbit-svg > :is(.ef-orbit-spin-cw, .ef-orbit-spin-ccw) {
+  transform-box: view-box;
+  transform-origin: 300px 300px;
+  animation: ef-orbit-turn var(--orbit-period) linear infinite;
+  animation-delay: var(--orbit-delay);
+}
+:root[data-skin="endfield"] .dial-orbit-svg > .ef-orbit-spin-ccw { animation-direction: reverse; }
+@keyframes ef-orbit-turn { to { transform: rotate(360deg); } }
+
+/* The sweep owns its palette even while the root switches skins. */
+#hud-shutter-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+  overflow: hidden;
+}
+#hud-shutter-overlay svg { display: block; width: 100%; height: 100%; }
+#hud-shutter-overlay .ef-blade { --blade: var(--surface); color: var(--ef-edge); }
+#hud-shutter-overlay .ef-blade:nth-of-type(even) { --blade: var(--surface-2); }
+#hud-shutter-overlay .ef-blade:nth-of-type(3n) { color: var(--ef-guide); }
+
+.ef-blur-out, .ef-blur-in, .ef-range-in {
+  animation-duration: var(--ef-time);
+  animation-timing-function: var(--ease-snap);
+  animation-fill-mode: both;
+}
+.ef-blur-out {
+  animation-name: ef-blur-out;
+  animation-timing-function: cubic-bezier(.4, 0, .85, .65);
+  pointer-events: none;
+}
+.ef-blur-in { animation-name: ef-blur-in; }
+.ef-range-in { animation-name: ef-range-in; }
+@keyframes ef-blur-out {
+  to { transform: translate3d(0, calc(-14px * var(--ef-dir)), 0); filter: blur(4px); opacity: .35; }
+}
+@keyframes ef-blur-in {
+  from { transform: translate3d(0, calc(20px * var(--ef-dir)), 0) scale(.994); filter: blur(6px); opacity: .25; }
+  to { transform: none; filter: none; opacity: 1; }
+}
+@keyframes ef-range-in {
+  from { transform: translate3d(calc(12px * var(--ef-dir)), 0, 0); filter: blur(2px); opacity: .72; }
+  to { transform: none; filter: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud-shutter-overlay { display: none; }
+  :root[data-skin="endfield"] .dial-orbit-svg > g,
+  .ef-blur-out, .ef-blur-in, .ef-range-in { animation: none; }
+}
